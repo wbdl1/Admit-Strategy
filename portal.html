@@ -1360,7 +1360,10 @@ function switchPortalView(view){
     const saved = portalViewScroll[activePortalView];
     window.scrollTo(saved ? saved.x : 0,saved ? saved.y : portalViewTop(activePortalView));
   });
-  if(canonicalPortal) loadCanonicalView(nextView);
+  if(canonicalPortal){
+    if(nextView==="today") void fileExperience?.smart.mount();
+    loadCanonicalView(nextView);
+  }
 }
 
 async function loadCanonicalView(view){

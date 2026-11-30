@@ -132,7 +132,8 @@ export class SmartImport {
     const classId=classes.find(c=>c.name.toLowerCase()===subject.toLowerCase())?.id;
     const classUnits=id=>units.filter(u=>u.class_id===id).map(u=>'<option value="'+esc(u.name)+'"></option>').join('');
     const existing=id=>id?'Use existing class':'Create class on confirmation';
-    this.panel('<h3>Your study material is ready</h3><p>'+new Set(p.items.map(i=>i.target)).size+' learning targets · '+p.items.length+' practice items</p>'+
+    const targets=new Set(p.items.map(i=>i.target)).size;
+    this.panel('<h3>Your study material is ready</h3><p>'+targets+' learning target'+(targets===1?'':'s')+' · '+p.items.length+' practice item'+(p.items.length===1?'':'s')+'</p>'+
       '<div class="smart-context"><label>Class<input name="subject" list="smart-classes" value="'+esc(subject)+'" maxlength="80"'+(this.fixedClass?' readonly':'')+'></label>'+
       '<label>Unit<input name="unit" list="smart-units" value="'+esc(p.unit)+'" maxlength="160"></label></div>'+
       '<datalist id="smart-classes">'+classes.map(c=>'<option value="'+esc(c.name)+'"></option>').join('')+'</datalist><datalist id="smart-units">'+classUnits(classId)+'</datalist>'+
