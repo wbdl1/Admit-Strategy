@@ -128,3 +128,15 @@ body:has(#view-study:not([hidden]) .study-focus){padding-bottom:24px}
 .guest-workspace .flashcard{width:100%;min-height:210px;border:1px solid #879d98;border-radius:16px;background:#f7f3ea;padding:20px;cursor:pointer}
 .guest-workspace .flashcard-face{display:flex;flex-direction:column;gap:20px}.guest-workspace .flashcard-text{font-size:1.35rem;font-weight:700}.guest-workspace .flashcard-side,.guest-workspace .flashcard-hint{font-size:.9rem;color:#465b5f}
 @media(max-width:600px){.guest-page{padding:16px}.guest-workspace .study-session{padding:16px!important}}
+
+[data-smart-entry]:not(:empty){margin-block:0 1rem}
+.smart-import{width:min(38rem,calc(100% - 1rem));max-height:90dvh;overflow:auto;overflow-wrap:anywhere}
+.smart-import .smart-head,.smart-import .smart-context{display:flex;gap:.75rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.smart-import .smart-context label{flex:1 1 9rem;min-width:0}
+.smart-import label,.smart-import details,.smart-import fieldset{display:block;margin-block:.6rem}
+.smart-import :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;max-width:100%;font-size:16px}
+.smart-import textarea{min-height:5rem}
+.smart-import button{min-height:44px}
+.smart-import fieldset,.smart-import blockquote{min-width:0;margin-inline:0}
+.smart-import .smart-primary{position:sticky;top:0;z-index:1;padding-block:.4rem;background:var(--surface,#fff)}
+.smart-import [role=status]:empty{display:none}

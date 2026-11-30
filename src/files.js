@@ -1,3 +1,4 @@
+import {SmartImport} from './smart-import.js';
 import {SourcesWorkspace} from './sources.js';
 import {boundedFetch} from "./network.js";
 const types={pdf:"application/pdf",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",txt:"text/plain",md:"text/plain",csv:"text/csv"};
@@ -35,8 +36,8 @@ export class FileUploads {
     Object.assign(this,{portal,config,onChange,transport,fetcher});this.jobs=new Map();
   }
   get unsaved(){return [...this.jobs.values()].filter(j=>j.state!=="saved"&&j.state!=="dismissed");}
-  add(file,classId,material){
-    const mime=validateSelection(file),job={id:crypto.randomUUID(),file,classId:classId||null,material,mime,state:"preparing",progress:0};
+  add(file,classId,material,smart=false){
+    const mime=validateSelection(file),job={id:crypto.randomUUID(),file,classId:classId||null,material,smart,mime,state:"preparing",progress:0};
     this.jobs.set(job.id,job);this.onChange(job);job.done=this.run(job);return job;
   }
   async run(job){
@@ -71,7 +72,8 @@ export class FilesWorkspace {
   constructor({portal,config,onChange=()=>{},onSourceChange=()=>{},isActive=()=>true}){
     this.portal=portal;this.config=config;this.onChange=onChange;this.widgets=new Map();this.operationKeys=new Map();
     this.sources=new SourcesWorkspace({portal,config,onChange:onSourceChange,isActive});
-    this.uploads=new FileUploads({portal,config,onChange:job=>{this.refreshAll();this.onChange();if(job?.projectForm){this.projectUploadState(job);return;}if(job?.state==="saved"&&!job.sourceOpened){job.sourceOpened=true;const material=this.portal.data.materials.find(m=>m.id===job.result.material.id);if(material)this.sources.open(material);}}});
+    this.uploads=new FileUploads({portal,config,onChange:job=>{this.refreshAll();this.onChange();if(job?.smart)return;if(job?.projectForm){this.projectUploadState(job);return;}if(job?.state==="saved"&&!job.sourceOpened){job.sourceOpened=true;const material=this.portal.data.materials.find(m=>m.id===job.result.material.id);if(material)this.sources.open(material);}}});
+    this.smart=new SmartImport({portal,config,uploads:this.uploads,isActive,onChange:onSourceChange});
   }
   projectUploadState(job){
     const f=job.projectForm;if(!f?.isConnected)return;
@@ -88,8 +90,9 @@ export class FilesWorkspace {
     }else if(['preparing','uploading'].includes(job.state))actions.append(button('Pause upload',()=>this.uploads.pause(job.id)));
     n.after(actions);
   }
-  dispose(){this.sources.dispose();}
+  dispose(){this.smart.dispose();this.sources.dispose();}
   mountAll(){
+    void this.smart.mount();
     for(const input of document.querySelectorAll('[data-project-proof]')){
       if(input.dataset.bound)continue;input.dataset.bound='true';input.onchange=()=>{
         const f=input.closest('form');if(!input.files[0])return;
@@ -133,6 +136,7 @@ export class FilesWorkspace {
       if(!row){row=element("article",null,"item");row.dataset.fileRow=record.id;const title=element("strong"),actions=element("div",null,"record-actions");row.append(title,actions);
         const current=()=>this.portal.data.materials.find(m=>m.id===record.id)||record;
         const study=button("Open study material",()=>this.sources.open(current()));actions.append(study);
+        if(this.smart.access?.tester)actions.append(button("Smart Import",()=>this.smart.existing(current()).catch(e=>this.smart.message(e.message))));
         const open=button("Download",event=>this.download(current(),event.currentTarget,widget));open.setAttribute('aria-label','Download '+record.title);actions.append(open);
         if(this.portal.canEdit){
           const picker=element("input");picker.type="file";picker.accept=accept;picker.hidden=true;picker.setAttribute("aria-label","Replacement file for "+record.title);

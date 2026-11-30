@@ -4,6 +4,12 @@ export const normalizeChoice=value=>String(value||'').trim().toLocaleLowerCase()
 export function answerChoices(card,cards,seed=''){
  const accepted=new Set([card.answer,...(card.accepted_answers||[])].map(normalizeChoice));
  if(!card.answer?.trim()||card.answer.length>240||!card.unit_id)return [];
+ const hash=value=>[...(seed+value)].reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619)>>>0,2166136261);
+ if(Array.isArray(card.smart_distractors)){
+  const values=card.smart_distractors;
+  if(![1,3].includes(values.length)||values.some(v=>accepted.has(normalizeChoice(v)))||new Set(values.map(normalizeChoice)).size!==values.length)return [];
+  return [...values,card.answer].sort((a,b)=>hash('choice:'+a)-hash('choice:'+b));
+ }
  const seen=new Set(accepted),pool=[];
  for(const other of cards){const value=other.answer?.trim(),key=normalizeChoice(value);
   if(other.id===card.id||other.unit_id!==card.unit_id||other.archived_at||!value||value.length>240||seen.has(key))continue;
@@ -11,7 +17,6 @@ export function answerChoices(card,cards,seed=''){
   seen.add(key);pool.push(value);
  }
  if(pool.length<3)return [];
- const hash=value=>[...(seed+value)].reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619)>>>0,2166136261);
  return [...pool.sort((a,b)=>hash(a)-hash(b)).slice(0,3),card.answer].sort((a,b)=>hash('choice:'+a)-hash('choice:'+b));
 }
 export function latestConceptOutcomes(items){
