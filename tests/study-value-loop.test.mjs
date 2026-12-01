@@ -25,7 +25,15 @@ test('Today offers one recommendation and three secondary methods for that same 
  const group={class_id:'c',unit_id:'u',class_name:'Biology',unit_name:'Cells',due_count:18,weak_count:6,assessment_date:'2026-10-19'};
  const data={classes:[{}],assessments:[{}],studyOverview:{unit_count:1,item_count:100,groups:Array.from({length:5},()=>group),sessions:[]}};
  const html=studyTodayMarkup(data,'2026-10-14');assert.equal((html.match(/data-start-study=/g)||[]).length,4);assert.equal((html.match(/class="study-recommendation"/g)||[]).length,1);assert.match(html,/18 reviews due/);assert.match(html,/6 weak concepts/);assert.match(html,/in 5 days/);assert.match(html,/Estimated/);assert.doesNotMatch(html,/readiness|Box [1-5]/);
- assert.match(studyTodayMarkup({studyOverview:{groups:[],sessions:[],unit_count:0,item_count:0}},'2026-10-14'),/Start with one class/);
+ assert.match(studyTodayMarkup({studyOverview:{groups:[],sessions:[],unit_count:0,item_count:0}},'2026-10-14'),/Add your schoolwork/);
+});
+
+test('Today gives an upcoming linked assessment priority when that unit has practice ready',()=>{
+ const group={class_id:'c',unit_id:'u',class_name:'Science',unit_name:'Heat',ready_count:4,due_count:2,weak_count:1};
+ const linked={...group,assessment_id:'test',assessment_name:'Thermal energy',assessment_date:'2026-12-04'};
+ const render=groups=>studyTodayMarkup({studyOverview:{item_count:10,groups,sessions:[]}},'2026-12-01');
+ assert.match(render([group,linked]),/data-study-assessment="test" data-study-recommended/);
+ assert.match(render([group,{...linked,ready_count:0}]),/data-study-assessment="" data-study-recommended/);
 });
 
 test('repeated attempts never count an old review date as an additional tomorrow item',()=>{

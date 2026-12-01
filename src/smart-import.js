@@ -24,7 +24,7 @@ export class SmartImport {
     if(!this.active())return;
     for(const root of document.querySelectorAll('[data-smart-entry]')){
       if(root.firstElementChild)continue;
-      root.innerHTML=button('launch','What are you studying?',true);
+      root.innerHTML=button('launch','What are you studying?',!this.portal.data.studyOverview?.item_count);
       root.firstElementChild.onclick=()=>this.launch({});
     }
   }
@@ -54,9 +54,9 @@ export class SmartImport {
     }
     if(!this.dialog.open)this.dialog.showModal();
   }
-  panel(html){
+  panel(html,title='What are you studying?'){
     if(!this.active())return;
-    this.dialog.innerHTML='<div class="smart-head"><h2>What are you studying?</h2>'+button('close','Close')+'</div><p role="status" aria-live="polite"></p>'+html;
+    this.dialog.innerHTML='<div class="smart-head"><h2>'+esc(title)+'</h2>'+button('close','Close')+'</div><p role="status" aria-live="polite"></p>'+html;
     this.dialog.scrollTop=0;
   }
   message(text){const n=this.dialog?.querySelector('[role=status]');if(this.active()&&n)n.textContent=text;}
@@ -179,7 +179,7 @@ export class SmartImport {
     const existing=id=>id?'Use existing class':'Create class on confirmation';
     const testsFor=id=>upcomingTests(this.portal.data.assessments||[],id,new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Qatar",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()));
     const targets=new Set(p.items.map(i=>i.target)).size;
-    this.panel('<h3>You’re ready to study.</h3><p>'+targets+' learning target'+(targets===1?'':'s')+' · '+p.items.length+' practice item'+(p.items.length===1?'':'s')+'</p>'+
+    this.panel('<p>'+targets+' learning target'+(targets===1?'':'s')+' · '+p.items.length+' practice item'+(p.items.length===1?'':'s')+'</p>'+
       '<p class="import-destination" data-destination></p><div class="smart-primary">'+button('confirm','Confirm &amp; start studying',true)+'</div><details class="destination-editor" '+(!subject||!p.unit?'open':'')+'><summary>Edit destination</summary><div class="smart-context"><label>Class<input name="subject" list="smart-classes" value="'+esc(subject)+'" maxlength="80"'+(this.fixedClass?' readonly':'')+'></label>'+
       '<label>Unit<input name="unit" list="smart-units" value="'+esc(unitName)+'" maxlength="160"></label></div>'+
       '<datalist id="smart-classes">'+classes.map(c=>'<option value="'+esc(c.name)+'"></option>').join('')+'</datalist><datalist id="smart-units">'+classUnits(classId)+'</datalist>'+
@@ -187,7 +187,7 @@ export class SmartImport {
       '<details><summary>Review and edit</summary><p>'+esc(p.summary)+'</p><label>Practice mode<select name="method">'+Object.entries(methodOptions).map(([key,title])=>'<option value="'+key+'"'+(p.method===key?' selected':'')+'>'+title+'</option>').join('')+'</select></label>'+
       p.items.map((item,index)=>'<fieldset data-proposal="'+index+'"><legend>'+esc(item.target)+'</legend><label><input type="checkbox" name="include" checked> Include '+esc(item.basis==='source'?'source question':'new practice')+'</label><label>Question<input name="term" maxlength="160" value="'+esc(item.term)+'"></label><label>Answer<textarea name="answer" maxlength="500">'+esc(item.answer)+'</textarea></label>'+
       (item.distractors.length?'<p>Other choices · '+item.distractors.map(esc).join(' · ')+'</p>':'')+(item.alternatives.length?'<p>Also accepted · '+item.alternatives.map(esc).join(' · ')+'</p>':'')+
-      '<blockquote>'+esc(item.evidence)+'</blockquote></fieldset>').join('')+'</details>'+button('new','Choose other material'));
+      '<blockquote>'+esc(item.evidence)+'</blockquote></fieldset>').join('')+'</details>'+button('new','Choose other material'),'You’re ready to study.');
     const classInput=this.dialog.querySelector('[name=subject]'),unitInput=this.dialog.querySelector('[name=unit]');
     let previousClass;
     const select=this.dialog.querySelector('[name=assessment]');

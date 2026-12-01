@@ -46,6 +46,7 @@ export class PortalGuide {
   const button=(text,fn,secondary=false)=>{const b=el('button',text);b.type='button';b.className='btn'+(secondary?' secondary':'');b.onclick=fn;return b;};
   if(!this.state){this.root.hidden=false;this.root.append(el('p',this.error||'Loading the optional guide…'),button('Retry guide',()=>this.start(),true));return;}
   const active=this.state.status==='active';this.root.hidden=!active&&!this.error&&!this.pending;
+  if(active&&!this.expanded && this.portal.data?.studyOverview?.item_count && !this.pending&&!this.error){this.root.hidden=true;return;}
   if(active&&!this.expanded){this.root.append(el('p','Add what you’re learning → Study it → Come back when it’s due.'),button('Show me around',()=>{this.expanded=true;this.show();},true),button('Dismiss',()=>this.change(this.state.step,'skipped'),true));return;}
   if(active){const step=guideSteps[this.state.step];this.root.append(el('p',this.state.step===5?"Quick portal guide complete":`Quick portal guide · ${this.state.step+1} of 5`),el('h2',step.title),el('p',step.body));
    const actions=el('div','');actions.className='guide-actions';

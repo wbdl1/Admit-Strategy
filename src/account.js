@@ -23,6 +23,8 @@ export class AccountExperience {
     this.client.auth.onAuthStateChange((event,session)=>this.authChanged(event,session));
   }
   authChanged(event,session){
+    if(event==="SIGNED_OUT" || (event==="INITIAL_SESSION"&&!session?.user))globalThis.AdmitAppearance?.set("system");
+    if(event==="USER_UPDATED" && session?.user && session.user.id===this.user?.id)globalThis.AdmitAppearance?.set(session.user.user_metadata?.portal_theme);
     if(event==="SIGNED_OUT"||(event==="SIGNED_IN"&&this.user&&session?.user?.id!==this.user.id))this.suspendSession();
     if(["SIGNED_IN","SIGNED_OUT","INITIAL_SESSION"].includes(event))setTimeout(()=>this.refresh(),0);
   }
@@ -97,6 +99,7 @@ export class AccountExperience {
     const {data,error}=await this.client.auth.getUser();
     if(error||!data.user){this.suspendSession();return;}
     const user=data.user;
+    globalThis.AdmitAppearance?.set(user.user_metadata?.portal_theme);
     const previousActor=this.suspendedView?.actorId||this.loadedUser||this.user?.id;
     if(previousActor&&previousActor!==user.id){
       this.suspendedView=null;this.loadedUser=null;this.user=null;
@@ -232,6 +235,7 @@ export class AccountExperience {
     if(this.meetings&&!this.meetings.canLeave())return;
     if((this.hasPendingChanges()||this.coach?.unsaved.length||document.querySelector("form[data-dirty]"))&&!window.confirm("You have unsaved or unconfirmed changes. Stay here to finish saving, or log out and discard local input?"))return;
     const {error}=await this.client.auth.signOut();if(error){this.message("Could not log out. Please try again.",true);return;}
+    globalThis.AdmitAppearance?.set("system");
     this.workspaceGeneration=(this.workspaceGeneration||0)+1;
     this.access?.dispose();
     this.meetings?.dispose();this.meetings=null;
