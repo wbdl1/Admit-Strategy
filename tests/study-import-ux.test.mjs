@@ -38,3 +38,28 @@ test('confirmed import replaces its preview with direct study while the growing 
  state.justImported=null;workspace.render(state);assert.doesNotMatch(html,/View 32 study items|32 items added/);
  }finally{globalThis.window=oldWindow;}
 });
+
+test('term entry works from All units, Unfiled and a class without units',()=>{
+ const previous=globalThis.window;
+ globalThis.window={scrollX:0,scrollY:0,scrollTo(){}};
+ const root={isConnected:true,hasAttribute:()=>true,querySelector:()=>null,querySelectorAll:()=>[]};
+ let html='';
+ const portal={canEdit:true,data:{classes:[{id:'class',name:'Test'}]}};
+ const workspace=new StudyWorkspace({portal,patch(_root,value){html=value;},notify(){}});
+ workspace.restoreDrafts=()=>{};
+ const state={root,loaded:true,classId:'class',unit:'all',page:1,filter:'active',adding:true,selection:new Set(),
+  store:{units:[],cards:[{id:'card',unit_id:null,term:'Unfiled term',answer:'Answer',box:1}],assessments:[],links:[]}};
+ try{
+  for(const units of [[],[{id:'unit',name:'Test unit'}]]){
+   state.store.units=units;
+   for(const scope of ['all','unfiled']){
+    state.unit=scope;workspace.render(state);
+    assert.match(html,/data-study-action="add-content"[^>]*>Add term/);
+    assert.match(html,/data-study-form="item"/);
+    assert.match(html,/Unfiled term/);
+   }
+  }
+  portal.canEdit=false;workspace.render(state);
+  assert.doesNotMatch(html,/data-study-action="add-content"|data-study-form="item"/);
+ }finally{globalThis.window=previous;}
+});
