@@ -1,3 +1,4 @@
+import {materialPicker,materialTitle} from './material-picker.js';
 import {SmartImport} from './smart-import.js';
 import {SourcesWorkspace} from './sources.js';
 import {boundedFetch} from "./network.js";
@@ -73,7 +74,7 @@ export class FilesWorkspace {
     this.portal=portal;this.config=config;this.onChange=onChange;this.widgets=new Map();this.operationKeys=new Map();
     this.sources=new SourcesWorkspace({portal,config,onChange:onSourceChange,isActive});
     this.uploads=new FileUploads({portal,config,onChange:job=>{this.refreshAll();this.onChange();if(job?.smart)return;if(job?.projectForm){this.projectUploadState(job);return;}if(job?.state==="saved"&&!job.sourceOpened){job.sourceOpened=true;const material=this.portal.data.materials.find(m=>m.id===job.result.material.id);if(material)this.sources.open(material);}}});
-    this.smart=new SmartImport({portal,config,uploads:this.uploads,isActive,onChange:onSourceChange});
+    this.smart=new SmartImport({portal,config,uploads:this.uploads,isActive,onChange:onSourceChange,openBasic:(material,context)=>this.sources.open(material,context)});
   }
   projectUploadState(job){
     const f=job.projectForm;if(!f?.isConnected)return;
@@ -111,19 +112,36 @@ export class FilesWorkspace {
     const classId=root.dataset.fileClass||null,heading=element("h3","Files"),list=element("div",null,"list file-list"),jobs=element("div",null,"file-jobs"),status=element("p",null,"form-help");status.setAttribute("role","status");
     const widget={root,classId,materialId:root.dataset.fileMaterial||null,list,jobs,status};this.widgets.set(root,widget);
     if(this.portal.canEdit&&!widget.materialId){
-      const drop=element("div",null,"file-drop"),label=element("label","Choose files","btn"),picker=element("input");picker.type="file";picker.accept=accept;picker.multiple=true;picker.setAttribute('aria-label','Choose files');label.append(picker);
-      drop.append(element("strong","Add school material"),element("span","Drop a worksheet, formative, notes, slides, vocab list or diagram here"),element("span","or "),label,element("p","PDF, Word, PowerPoint, images or text · up to 20 MB each","form-help"));
-      const add=files=>{status.textContent="";if(files.length>10){status.textContent="Choose up to 10 files at a time.";return;}for(const file of files){try{this.uploads.add(file,classId);}catch(error){status.textContent+=file.name+': '+error.message+' ';status.setAttribute("role","alert");}}};
-      const photoLabel=element('label','Take a photo','btn secondary'),photoPicker=element('input');photoPicker.type='file';photoPicker.accept='image/jpeg,image/png,image/webp';photoPicker.setAttribute('capture','environment');photoPicker.setAttribute('aria-label','Take a photo of printed school material');photoLabel.append(photoPicker);drop.append(photoLabel);
-      photoPicker.onchange=()=>{add([...photoPicker.files]);photoPicker.value='';};
-      picker.onchange=()=>{add([...picker.files]);picker.value="";};
-      drop.ondragover=event=>{event.preventDefault();drop.classList.add("drag-over");};drop.ondragleave=()=>drop.classList.remove("drag-over");
-      drop.ondrop=event=>{event.preventDefault();drop.classList.remove("drag-over");add([...event.dataTransfer.files]);};
-      root.append(drop,jobs);
+      const slot=element('div');root.append(slot,jobs);
+      this.smart.eligibility().then(access=>{
+        if(!this.smart.active()||!root.isConnected)return;
+        const ai=!!(access.tester&&access.enabled);
+        slot.replaceChildren(materialPicker(ai,async files=>{
+          if(files.length>10)throw Error('Choose up to ten files.');
+          if(ai&&files.length===1)return this.smart.launch({classId},files[0]);
+          if(ai&&files.length>1)throw Error('Choose one file for AI preparation, or add files together under More ways.');
+          files.forEach(file=>this.uploads.add(file,classId));
+        },msg=>{status.textContent=msg;},{multiple:!ai}));
+        if(ai){
+          const batch=element('label','Add multiple files with basic extraction','btn secondary'),input=element('input');input.type='file';input.multiple=true;input.accept=accept;
+          input.onchange=e=>{e.stopPropagation();if(input.files.length>10){status.textContent='Choose up to ten files.';return;}for(const file of input.files){try{this.uploads.add(file,classId);}catch(error){status.textContent=error.message;}}input.value='';};
+          batch.append(input);slot.querySelector('details').append(batch);
+        }
+      });
     }
     root.append(heading,list);
     if(this.portal.canEdit&&!widget.materialId){const trash=element("details"),summary=element("summary","Recently removed"),trashList=element("div");trash.append(summary,trashList);root.append(trash);trash.ontoggle=()=>{if(trash.open)this.loadTrash(widget,trashList);};}
     root.append(status);this.refresh(widget);
+  }
+  async openMaterial(material){
+    const access=await this.smart.eligibility();
+    if(!this.smart.active())return;
+    if(access.tester&&access.enabled){
+      const sources=await this.portal.result(this.portal.client.from('study_sources').select('id').eq('student_id',this.portal.studentId).eq('material_id',material.id).eq('file_id',material.fileId).limit(1));
+      if(!this.smart.active())return;
+      if(!sources.length)return this.smart.existing(material);
+    }
+    return this.sources.open(material);
   }
   refreshAll(){for(const widget of this.widgets.values())if(widget.root.isConnected)this.refresh(widget);}
   refresh(widget){
@@ -135,18 +153,19 @@ export class FilesWorkspace {
       let row=[...widget.list.children].find(node=>node.dataset.fileRow===record.id);
       if(!row){row=element("article",null,"item");row.dataset.fileRow=record.id;const title=element("strong"),actions=element("div",null,"record-actions");row.append(title,actions);
         const current=()=>this.portal.data.materials.find(m=>m.id===record.id)||record;
-        const study=button("Open study material",()=>this.sources.open(current()));actions.append(study);
-        if(this.smart.access?.tester)actions.append(button("Smart Import",()=>this.smart.existing(current()).catch(e=>this.smart.message(e.message))));
+        const study=button("Open study material",()=>this.openMaterial(current()).catch(error=>{widget.status.textContent=error.message;}));actions.append(study);
+
         const open=button("Download",event=>this.download(current(),event.currentTarget,widget));open.setAttribute('aria-label','Download '+record.title);actions.append(open);
         if(this.portal.canEdit){
           const picker=element("input");picker.type="file";picker.accept=accept;picker.hidden=true;picker.setAttribute("aria-label","Replacement file for "+record.title);
           picker.onchange=()=>{const file=picker.files[0];if(file)try{this.uploads.add(file,current().classId,current());}catch(error){widget.status.textContent=error.message;}picker.value="";};
           const more=element('details'),summary=element('summary','••• More'),menu=element('div');summary.setAttribute('aria-label','More actions for '+record.title);
+          if(this.smart.access?.tester)menu.append(button('Prepare with AI',()=>this.smart.existing(current()).catch(e=>this.smart.message(e.message))));
           menu.append(button("Replace file",()=>picker.click()),button("Remove",event=>this.archive(current(),false,event.currentTarget,widget)),picker);more.append(summary,menu);actions.append(more);
         }
         widget.list.append(row);
       }
-      row.querySelector("strong").textContent=record.title;
+      row.querySelector("strong").textContent=materialTitle(record.title);
     }
     for(const job of this.uploads.jobs.values()){
       if(widget.classId&&job.classId!==widget.classId)continue;

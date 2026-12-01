@@ -140,3 +140,24 @@ body:has(#view-study:not([hidden]) .study-focus){padding-bottom:24px}
 .smart-import fieldset,.smart-import blockquote{min-width:0;margin-inline:0}
 .smart-import .smart-primary{position:sticky;top:0;z-index:1;padding-block:.4rem;background:var(--surface,#fff)}
 .smart-import [role=status]:empty{display:none}
+
+/* Study material entry. Keep the file action aligned with the prompt at any width. */
+.material-picker.file-drop{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;max-width:720px;margin:16px 0;padding:16px 24px;text-align:left;background:var(--panel);border:1px dashed var(--input-line,#94aaa3);border-radius:12px}
+.material-copy h3{font-size:1.1rem;line-height:1.35;font-weight:650;margin:0}
+.material-picker.file-drop p,.material-picker.file-drop small{font-size:.875rem;font-weight:400;line-height:1.45;margin:0;color:var(--muted)}
+.material-picker .material-copy p{margin-top:4px}
+.material-picker .material-formats,.material-privacy,.material-picker>small,.material-more{grid-column:1/-1}
+.material-picker.file-drop label.btn{display:inline-flex;align-items:center;justify-content:center;min-width:0;width:auto;margin:0;min-height:44px;padding:8px 16px;position:relative;font-weight:600}
+.material-picker label:focus-within{outline:3px solid var(--petrol);outline-offset:3px}
+.material-picker.file-drop label.choose-material{background:var(--petrol);color:var(--paper)!important}
+.material-picker .material-more{margin:4px 0 0}.material-more summary,.smart-import summary{min-height:36px;padding:8px 0;font-size:.9rem}
+.material-picker .material-more label+label{margin-left:8px}
+.smart-import{padding:24px}.smart-import .smart-head{align-items:center;margin-bottom:16px}
+.smart-import .smart-head h2{font-size:1.4rem;line-height:1.25;letter-spacing:-.035em}
+.smart-import>p,.smart-import>h3,.smart-import>.smart-primary{margin:12px 0}
+.smart-import .smart-primary{background:var(--panel)}.smart-import .paste-notes{margin:16px 0}
+.smart-import .smart-context{align-items:flex-start}.smart-import :is(label,legend){font-weight:500}
+.smart-import .consent-line{display:flex;gap:8px;align-items:center}
+.smart-import fieldset{border:0;border-top:1px solid var(--line);padding:16px 0}.smart-import blockquote{border-left:3px solid var(--line);padding-left:12px}
+.smart-import button+button{margin-inline-start:8px}
+@media(max-width:600px){.material-picker.file-drop{padding:16px;gap:8px 12px}.smart-import{padding:16px}.smart-import .smart-primary .btn{width:100%}.material-more label{margin:4px 0!important}}
