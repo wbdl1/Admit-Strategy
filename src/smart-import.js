@@ -15,7 +15,11 @@ export class SmartImport {
   dispose(){this.disposed=true;this.controller?.abort();this.dialog?.remove();}
   async eligibility(){
     if(!this.active())return {};
-    try{return this.access??=await (this.loading??=this.portal.rpc('smart_import_access',{p_student:this.student}));}
+    try{
+      const access=this.access??=await (this.loading??=this.portal.rpc('smart_import_access',{p_student:this.student}));
+      if(this.active())this.portal.writtenFeedbackStudent=access.tester&&access.enabled?this.student:null;
+      return access;
+    }
     catch{this.loading=null;return {};}
   }
   async mount(){
