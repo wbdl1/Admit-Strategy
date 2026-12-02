@@ -1,3 +1,4 @@
+import {clearOtherStudyDrafts} from './study-session-draft.js';
 import {celebrate} from "./celebration.js";
 import {createClient} from "@supabase/supabase-js";
 import {PortalData} from "./portal-data.js";
@@ -25,6 +26,7 @@ export class AccountExperience {
   authChanged(event,session){
     if(event==="SIGNED_OUT" || (event==="INITIAL_SESSION"&&!session?.user))globalThis.AdmitAppearance?.set("system");
     if(event==="USER_UPDATED" && session?.user && session.user.id===this.user?.id)globalThis.AdmitAppearance?.set(session.user.user_metadata?.portal_theme);
+    if(event==="SIGNED_OUT")clearOtherStudyDrafts(null);
     if(event==="SIGNED_OUT"||(event==="SIGNED_IN"&&this.user&&session?.user?.id!==this.user.id))this.suspendSession();
     if(["SIGNED_IN","SIGNED_OUT","INITIAL_SESSION"].includes(event))setTimeout(()=>this.refresh(),0);
   }
@@ -99,6 +101,7 @@ export class AccountExperience {
     const {data,error}=await this.client.auth.getUser();
     if(error||!data.user){this.suspendSession();return;}
     const user=data.user;
+    clearOtherStudyDrafts(user.id);
     globalThis.AdmitAppearance?.set(user.user_metadata?.portal_theme);
     const previousActor=this.suspendedView?.actorId||this.loadedUser||this.user?.id;
     if(previousActor&&previousActor!==user.id){
