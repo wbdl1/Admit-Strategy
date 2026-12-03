@@ -1,3 +1,4 @@
+import {mountTodaySetup} from './today-setup.js';
 import {materialPicker,materialTitle} from './material-picker.js';
 import {MAX_SOURCE_BYTES,excerptSections,suggestedAssessment,upcomingTests} from './import-context.js';
 import {extractSource} from './sources.js';
@@ -12,7 +13,7 @@ export class SmartImport {
     this.student=portal.studentId;
   }
   active(){return !this.disposed&&this.portal.studentId===this.student&&this.isActive();}
-  dispose(){this.disposed=true;this.controller?.abort();this.dialog?.remove();}
+  dispose(){this.todayRoot?.replaceChildren();this.disposed=true;this.controller?.abort();this.dialog?.remove();}
   async eligibility(){
     if(!this.active())return {};
     try{
@@ -28,6 +29,15 @@ export class SmartImport {
     if(!this.active())return;
     for(const root of document.querySelectorAll('[data-smart-entry]')){
       if(root.firstElementChild)continue;
+      this.todayRoot=root;
+      if(this.access?.tester&&this.access.enabled){
+        mountTodaySetup(root,{
+          data:this.portal.data,
+          resume:this.access.latest?.proposal?async()=>{await this.launch({});if(!this.busy)await this.act('resume');}:null,
+          add:(context,file)=>this.launch(context,file)
+        });
+        continue;
+      }
       root.innerHTML=button('launch','What are you studying?',!this.portal.data.studyOverview?.item_count);
       root.firstElementChild.onclick=()=>this.launch({});
     }
@@ -176,7 +186,7 @@ export class SmartImport {
     const units=await this.portal.result(this.portal.client.from('study_units').select('class_id,name').eq('student_id',this.student).is('archived_at',null).limit(500));
     if(!this.active())return;
     const classes=this.portal.data.classes.filter(c=>!c.archivedAt);
-    const subject=this.fixedClass||p.subject;
+    const subject=this.fixedClass||classes.find(c=>c.id===this.context?.suggestedClassId)?.name||p.subject;
     const unitName=this.context?.unitName||p.unit;
     const classId=classes.find(c=>c.name.toLowerCase()===subject.toLowerCase())?.id;
     const classUnits=id=>units.filter(u=>u.class_id===id).map(u=>'<option value="'+esc(u.name)+'"></option>').join('');
@@ -201,7 +211,8 @@ export class SmartImport {
         const tests=testsFor(id),fixed=this.fixedAssessment;
         if(fixed&&fixed.classId===id&&!tests.some(a=>a.id===fixed.id))tests.unshift(fixed);
         select.innerHTML='<option value="">No assessment</option>'+tests.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('');
-        select.value=fixed&&fixed.classId===id?fixed.id:suggestedAssessment(tests,unitName,p.summary);
+        const suggested=tests.find(a=>a.id===this.context?.suggestedAssessmentId);
+        select.value=fixed&&fixed.classId===id?fixed.id:suggested?.id||suggestedAssessment(tests,unitName,p.summary);
         previousClass=id;
       }
       this.dialog.querySelector('[data-destination]').textContent=[classInput.value,unitInput.value,select.value?select.selectedOptions[0].textContent:''].filter(Boolean).join(' · ');

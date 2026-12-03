@@ -1,4 +1,4 @@
-const types='.pdf,.docx,.pptx,.png,.jpg,.jpeg,.webp,.txt,.csv,.md';
+export const materialTypes='.pdf,.docx,.pptx,.png,.jpg,.jpeg,.webp,.txt,.csv,.md';
 
 export function materialTitle(name) {
   const title=String(name||'').trim();
@@ -10,7 +10,7 @@ export function materialPicker(ai,choose,report,{multiple=false}={}) {
   const root=document.createElement('section');
   root.className='file-drop material-picker';
   root.innerHTML='<div class="material-copy"><h3>Add study material</h3><p>Drop your schoolwork here.</p></div>'+
-    '<label class="btn choose-material">Choose '+(multiple?'files':'file')+'<input type="file" name="sourceFile" aria-label="Choose '+(multiple?'files':'file')+'" accept="'+types+'" '+(multiple?'multiple':'')+'></label>'+
+    '<label class="btn choose-material">Choose '+(multiple?'files':'file')+'<input type="file" name="sourceFile" aria-label="Choose '+(multiple?'files':'file')+'" accept="'+materialTypes+'" '+(multiple?'multiple':'')+'></label>'+
     '<p class="material-formats">PDF, Word, slides, images or text · 20 MiB per file</p>'+
     '<p class="material-privacy">'+(ai?'Choosing a file starts AI preparation. Use only de-identified schoolwork. OpenAI receives an excerpt of the text.':'AI preparation is unavailable here. Use basic extraction to review terms on this device.')+'</p>'+
     '<details class="material-more"><summary>More ways to add material</summary><label class="btn secondary">Take a photo<input name="sourcePhoto" type="file" aria-label="Take a photo" accept="image/jpeg,image/png,image/webp" capture="environment"></label></details>';

@@ -259,3 +259,15 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;li
 
 .upcoming-study h4{font-size:1.2rem;margin-block:var(--space-2) var(--space-1)}.upcoming-study p{color:var(--muted);margin-block:0 var(--space-4)}
 .canonical-workspace .today-other{margin-block:var(--space-8)}.canonical-workspace .study-resume p{margin:0}
+
+.today-composer{max-width:48rem;padding:var(--space-6);margin-bottom:var(--space-6);border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text)}
+.today-composer h3{font-size:clamp(1.5rem,3vw,2rem);line-height:1.16;letter-spacing:-.035em;font-weight:650;margin:0 0 var(--space-2)}
+.today-composer .setup-input-label,.today-composer .setup-response label{display:block;margin:0 0 var(--space-2);font-size:.95rem;color:var(--muted);font-weight:400}
+.today-composer textarea{display:block;box-sizing:border-box;width:100%;min-height:4rem;padding:var(--space-3);background:var(--paper);border:1px solid var(--input-line);color:var(--text);font:inherit;line-height:1.45;resize:vertical}
+.today-composer .setup-actions,.today-composer .setup-secondary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3);margin-top:var(--space-3)}
+.today-composer .setup-attach{display:inline-flex;position:relative;align-items:center;gap:var(--space-1);margin:0;min-height:44px;color:var(--petrol);font-weight:600;cursor:pointer}
+.setup-attach input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.setup-attach:focus-within{outline:2px solid var(--petrol);outline-offset:2px}
+.today-composer .setup-secondary{align-items:baseline}.setup-secondary small{max-width:56ch;color:var(--muted);line-height:1.45}
+.today-composer .setup-link{border:0;background:transparent;color:var(--petrol);padding:0;text-decoration:underline;font:inherit;font-size:.875rem;cursor:pointer}
+.today-composer .setup-response{margin-top:var(--space-4)}.today-composer .setup-status{margin:var(--space-2) 0 0;color:var(--text)}.today-composer .setup-status:empty{display:none}
+@media(max-width:600px){.today-composer{padding:var(--space-4);border-radius:12px}}

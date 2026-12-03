@@ -33,7 +33,7 @@ function patch(root, html) {
     childrenOnly: true,
     getNodeKey: key,
     onBeforeElUpdated(from, to) {
-      if((from.hasAttribute("data-study-workspace")||from.hasAttribute("data-file-workspace")||from.hasAttribute("data-calendar-workspace")||from.hasAttribute("data-work-history"))&&from.id===to.id)return false;
+      if((from.hasAttribute("data-smart-entry")||from.hasAttribute("data-study-workspace")||from.hasAttribute("data-file-workspace")||from.hasAttribute("data-calendar-workspace")||from.hasAttribute("data-work-history"))&&from.id===to.id)return false;
       // File selections are browser-owned; copying their value throws and can interrupt a save.
       if(from.matches('input[type="file"]'))return false;
       if(from.matches('input[type="hidden"][name="fileId"]')&&from.closest('form[data-dirty]'))return false;
