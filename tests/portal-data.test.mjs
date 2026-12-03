@@ -83,3 +83,21 @@ test('late study overview requests cannot replace newer counts and failures expo
  const first=portal.refreshStudyOverview(),second=portal.refreshStudyOverview();pending[1]({data:{groups:[{due_count:2}]}});await second;pending[0]({data:{groups:[{due_count:5}]}});await first;assert.equal(portal.data.studyOverview.groups[0].due_count,2);
  const failed=portal.refreshStudyOverview();pending[2]({error:{code:'NETWORK_ERROR'},status:0});await failed;assert.ok(portal.data.studyOverviewError);
 });
+
+test('Today can receive tasks and assessments first and still show their correct class',async()=>{
+  const portal=new PortalData({rpc:async()=>({data:{groups:[]}})});
+  let deliverClasses;
+  portal.fetchRows=async table=>{
+    if(table==='classes')return new Promise(resolve=>{deliverClasses=resolve;});
+    return table==='tasks'?[{id:'task',class_id:'bio'}]:[];
+  };
+  portal.fetchUpcomingAssessments=async()=>({records:[{id:'test',class_id:'bio'}],cursor:null});
+  const opening=portal.open({id:'owner'});
+  await Promise.resolve();
+  assert.equal(portal.loaded.has('today'),false);
+  deliverClasses([{id:'bio',name:'Biology'}]);
+  const today=await opening;
+  assert.equal(today.tasks[0].subject,'Biology');
+  assert.equal(today.assessments[0].subject,'Biology');
+  assert.equal(portal.assessmentCursor,null);
+});

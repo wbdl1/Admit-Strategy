@@ -59,9 +59,21 @@ export class StudyStore {
  assertActive(){if(this.portal.studentId!==this.studentId)throw Object.assign(new Error("This workspace is closed."),{rejected:true});}
  async load(classId){
   this.assertActive();
-  const all=async table=>{let last=null,rows=[];for(;;){let q=this.portal.client.from(table).select(table==='review_cards'?'*,study_source_items(id,source_id,locator,study_sources(filename)),study_pack_origins(title,creator,source_credit)':'*').eq('student_id',this.studentId).eq('class_id',classId).order('id').limit(200);if(last)q=q.gt('id',last);const page=await this.portal.result(q);rows.push(...page);if(page.length<200)return rows;last=page.at(-1).id;}};
-  const [units,cards,assessments]=await Promise.all([all('study_units'),all('review_cards'),all('assessments')]);
-  const links=[];for(let offset=0;offset<units.length;offset+=100){const ids=units.slice(offset,offset+100).map(u=>u.id);let last=null;for(;;){let q=this.portal.client.from('study_unit_assessments').select('*').eq('student_id',this.studentId).in('unit_id',ids).order('id').limit(200);if(last)q=q.gt('id',last);const page=await this.portal.result(q);links.push(...page);if(page.length<200)break;last=page.at(-1).id;}}
+  const all=async(table,columns='*',classColumn='class_id')=>{
+   const rows=[];
+   for(;;){
+    let query=this.portal.client.from(table).select(columns).eq('student_id',this.studentId).eq(classColumn,classId).order('id').limit(200);
+    if(rows.length)query=query.gt('id',rows.at(-1).id);
+    const page=await this.portal.result(query);rows.push(...page);
+    if(page.length<200)return rows;
+   }
+  };
+  const [units,cards,assessments,links]=await Promise.all([
+   all('study_units'),
+   all('review_cards','*,study_source_items(id,source_id,locator,study_sources(filename)),study_pack_origins(title,creator,source_credit)'),
+   all('assessments'),
+   all('study_unit_assessments','id,unit_id,assessment_id,study_units!inner()','study_units.class_id')
+  ]);
   this.assertActive();this.units=units;this.cards=cards;this.assessments=assessments;this.links=links;this.classId=classId;this.sync();
  }
  sync(){this.assertActive();const p=this.portal;p.data.reviewCards=p.data.reviewCards.filter(c=>c.classId!==this.classId);for(const c of this.cards){p.raw.set('review_cards:'+c.id,c);if(!c.archived_at)p.data.reviewCards.push(normalizeRecord('review_cards',c,p.data.classes));}}
@@ -87,8 +99,11 @@ export class StudyWorkspace {
   if(s.loaded)this.render(s);else this.load(s);
  }}
  async load(s){if(s.loading)return;s.loading=true;s.message='Refreshing items…';this.render(s);try{
-  await s.store.load(s.classId);if(this.disposed)return;
-  const sessions=await this.portal.result(this.portal.client.from('study_sessions').select('id,status,method,unit_id,created_at').eq('class_id',s.classId).eq('student_id',this.portal.studentId).order('created_at',{ascending:false}).limit(5));
+  const [sessions]=await Promise.all([
+   this.portal.result(this.portal.client.from('study_sessions').select('id,status,method,unit_id,created_at').eq('class_id',s.classId).eq('student_id',this.portal.studentId).order('created_at',{ascending:false}).limit(5)),
+   s.store.load(s.classId)
+  ]);
+  if(this.disposed||!this.isActive())return;
   const active=sessions.find(row=>row.status==='active');s.recentSession=sessions[0]?.id;
   s.activeSession=active||null;if(s.session&&active?.id===s.session.session.id)s.session=await this.portal.rpc('study_session_state',{p_session_id:active.id});
   if(!['all','unfiled'].includes(s.unit)&&!s.store.units.some(u=>u.id===s.unit&&!u.archived_at))s.unit='all';s.feedback=null;s.loaded=true;s.error='';s.message='';s.recovery=false;

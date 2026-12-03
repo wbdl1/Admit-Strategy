@@ -51,30 +51,41 @@ export class PortalData {
     this.assessmentCursor=undefined;this.assessmentsFrom=today();this.assessmentLoading=null;
     this.data={projectPages:{},student:{id:student.id,name:student.profiles?.display_name||"Student",summary:student.summary||"",grade:student.grade},accountStatus:student.status,plan:"Free",planStatus:"Active",progress:{},progressHistory:[],portalReminders:false};
     Object.values(collections).forEach(key=>this.data[key]=[]);
-    await this.read("classes",{limit:100});
-    await Promise.all([
-      this.loadUpcomingAssessments(60),
-      this.read("tasks",{order:"due_date",limit:60,filter:q=>q.in("status",["not_started","in_progress","submitted"])}),
-      this.read("review_cards",{order:"next_review",limit:60,filter:q=>q.lte("next_review",today())}),
-      this.read("projects",{order:"target_date",limit:50,filter:q=>q.not("target_date","is",null).lte("target_date",today()).not("status","in","(completed,archived,paused)")}),
-      this.read("project_events",{order:"target_date",limit:20,filter:q=>q.eq("kind","milestone").is("completed_at",null).lte("target_date",new Date(Date.now()+7*86400000).toISOString().slice(0,10))}),
-      this.read("study_blocks",{order:"date",limit:60,filter:q=>q.gte("date",today())})
+    const due=today(),nextWeek=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
+    const lists=[
+      ["classes",{limit:100}],
+      ["tasks",{order:"due_date",limit:60,filter:q=>q.in("status",["not_started","in_progress","submitted"])}],
+      ["review_cards",{order:"next_review",limit:60,filter:q=>q.lte("next_review",due)}],
+      ["projects",{order:"target_date",limit:50,filter:q=>q.not("target_date","is",null).lte("target_date",due).not("status","in","(completed,archived,paused)")}],
+      ["project_events",{order:"target_date",limit:20,filter:q=>q.eq("kind","milestone").is("completed_at",null).lte("target_date",nextWeek)}],
+      ["study_blocks",{order:"date",limit:60,filter:q=>q.gte("date",due)}]
+    ];
+    // Read in parallel, then normalize class names before exposing Today.
+    const [rows,assessments]=await Promise.all([
+      Promise.all(lists.map(([table,options])=>this.fetchRows(table,options))),
+      this.fetchUpcomingAssessments(60),
+      this.refreshStudyOverview()
     ]);
+    lists.forEach(([table],i)=>this.ingest(table,rows[i]));
+    this.ingest("assessments",assessments.records);this.assessmentCursor=assessments.cursor;
     const milestoneProjects=[...new Set(this.data.projectEvents.map(e=>e.projectId))].filter(id=>!this.data.projects.some(p=>p.id===id));
     if(milestoneProjects.length)this.ingest('projects',await this.result(this.query('projects').in('id',milestoneProjects)));
-    await this.refreshStudyOverview();this.loaded.add("today");return this.data;
+    this.loaded.add("today");return this.data;
   }
   async refreshStudyOverview(){
     const student=this.studentId,generation=this.studyOverviewGeneration=(this.studyOverviewGeneration||0)+1;
     try{const result=await this.rpc('study_overview',{p_student_id:student});if(this.studentId===student&&generation===this.studyOverviewGeneration){this.data.studyOverview=result;this.data.studyOverviewError=null;}}
     catch(error){if(this.studentId===student&&generation===this.studyOverviewGeneration)this.data.studyOverviewError=error.message;}
   }
+  async fetchUpcomingAssessments(size){
+    const query=this.query('assessments').eq('status','upcoming').eq('classification_status','confirmed').gte('due_date',this.assessmentsFrom);
+    return splitAssessmentPage(await this.result(assessmentPage(query,this.assessmentCursor,size)),size);
+  }
   async loadUpcomingAssessments(size=25){
     if(this.assessmentCursor===null)return;
     if(this.assessmentLoading)return this.assessmentLoading;
     this.assessmentLoading=(async()=>{
-      const query=this.query('assessments').eq('status','upcoming').eq('classification_status','confirmed').gte('due_date',this.assessmentsFrom);
-      const page=splitAssessmentPage(await this.result(assessmentPage(query,this.assessmentCursor,size)),size);
+      const page=await this.fetchUpcomingAssessments(size);
       this.ingest('assessments',page.records);this.assessmentCursor=page.cursor;
     })();
     try{await this.assessmentLoading;}finally{this.assessmentLoading=null;}
@@ -99,9 +110,12 @@ export class PortalData {
     if(withProof)query=query.is("evidence.archived_at",null).eq("evidence.status","submitted").order("created_at",{referencedTable:"evidence",ascending:false}).limit(1,{referencedTable:"evidence"}).is("evidence.evidence_reviews.archived_at",null).order("created_at",{referencedTable:"evidence.evidence_reviews",ascending:false}).limit(1,{referencedTable:"evidence.evidence_reviews"});
     return query;
   }
-  async read(table,{order="created_at",limit=100,filter=q=>q,ascending=true}={}){
+  fetchRows(table,{order="created_at",limit=100,filter=q=>q,ascending=true}={}){
     const query=this.query(table).order(order,{ascending,nullsFirst:false}).order("id").limit(limit);
-    const rows=await this.result(filter(query));
+    return this.result(filter(query));
+  }
+  async read(table,options){
+    const rows=await this.fetchRows(table,options);
     this.ingest(table,rows);return rows;
   }
   async readPage(table,cursor=null,{archived=false}={}){
