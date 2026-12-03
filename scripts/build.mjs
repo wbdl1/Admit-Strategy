@@ -16,6 +16,14 @@ for (const file of await readdir(root)) {
 await build({ entryPoints: [resolve(root, "src/runtime.js")], bundle: true, minify: true,
   outfile: resolve(target, "assets/runtime.js"), format: "iife", target: ["safari16", "chrome110", "edge110"] });
 await build({entryPoints:[resolve(root,"src/pack-page.js")],bundle:true,minify:true,outfile:resolve(target,"assets/pack.js"),format:"iife",target:["safari16","chrome110","edge110"]});
+await build({entryPoints:[resolve(root,"src/desk.js")],bundle:true,minify:true,splitting:true,
+  outdir:resolve(target,"assets"),chunkNames:"desk-chunk-[hash]",format:"esm",target:["safari16","chrome110","edge110"]});
+// Reuse the approved visual baseline and the portal's pre-paint account theme.
+const appearance=(await readFile(resolve(root,"portal.html"),"utf8")).match(/<script>\s*\(function\(\)\{\s*const media=matchMedia\('[^']+'\)[\s\S]*?<\/script>/)?.[0];
+if(!appearance)throw Error("The portal appearance bootstrap is missing.");
+const deskPath=resolve(target,"desk.html");
+await writeFile(deskPath,(await readFile(deskPath,"utf8")).replace("<!-- DESK_APPEARANCE -->",()=>appearance));
+await writeFile(resolve(target,"desk.css"),(await readFile(resolve(root,"preview/preview.css"),"utf8"))+"\n"+(await readFile(resolve(root,"desk.css"),"utf8")));
 await build({entryPoints:[resolve(root,"src/guest.js")],bundle:true,minify:true,splitting:true,
   outdir:resolve(target,"assets"),format:"esm",target:["safari16","chrome110","edge110"]});
 await build({entryPoints:[resolve(root,"src/marketing.js")],bundle:true,minify:true,splitting:true,
@@ -55,7 +63,7 @@ await writeFile(resolve(target, "assets/config.js"), "window.ADMIT_CONFIG = " + 
 console.log("Static site built. Environment:", config.environment, "Backend:", config.backend);
 // HTML URLs stay stable; changing scripts/config receive new URLs so a cached
 // earlier client cannot silently run against a newer deployment.
-for(const entry of ["runtime","marketing","config","pack","guest"]){
+for(const entry of ["runtime","marketing","config","pack","guest","desk"]){
   const original=resolve(target,"assets",entry+".js");
   const digest=createHash("sha256").update(await readFile(original)).digest("hex").slice(0,12);
   const filename=entry+"-"+digest+".js";await rename(original,resolve(target,"assets",filename));
@@ -65,7 +73,7 @@ for(const entry of ["runtime","marketing","config","pack","guest"]){
   }
 }
 
-for(const stylesheet of ['design-system','portal-ux','launch']){
+for(const stylesheet of ['design-system','portal-ux','launch','desk']){
   const css=await readFile(resolve(target,stylesheet+'.css'));
   const cssName=stylesheet+'-'+createHash('sha256').update(css).digest('hex').slice(0,12)+'.css';
   await rename(resolve(target,stylesheet+'.css'),resolve(target,'assets',cssName));

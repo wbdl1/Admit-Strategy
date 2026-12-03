@@ -212,6 +212,10 @@ export class AccountExperience {
     this.portal.canRequestFeedback=access.can_request_feedback===true;
     this.onPortal(data,this.portal);this.gate.hidden=true;this.root.hidden=false;this.toolbar.hidden=false;
     this.toolbar.replaceChildren(action("Log out",()=>this.logout(),true));
+    if(this.ownStudentId){
+      const desk=document.createElement("a");desk.className="btn secondary";desk.href="desk.html";desk.textContent="Study desk";this.toolbar.prepend(desk);
+      if(new URL(location.href).searchParams.get("desk")==="1"){location.replace(desk.href);return;}
+    }
     if(student.profile_id===this.account.profile_id||this.roles.some(r=>["coach","admin"].includes(r)))this.toolbar.prepend(action("Meetings",()=>this.booking()));
     if(this.roles.includes("guardian"))this.toolbar.prepend(action("Family workspaces",()=>{this.loadedUser=null;this.refresh();},true));
     if(this.roles.some(r=>["coach","admin"].includes(r))){

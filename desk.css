@@ -1,0 +1,15 @@
+.desk-gated #layout { display:block; }
+.desk-gated #sidebar,.desk-gated #topbar,.desk-gated #mobile-nav,[hidden] { display:none !important; }
+.desk-gated main { max-width:620px; margin:12vh auto; }
+.desk-gated .brandmark { margin:0 auto 16px; }
+.desk-gated .empty .button { margin-top:16px; }
+.desk-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.desk-row .material-row { flex:1; min-width:0; overflow-wrap:anywhere; text-align:left; }
+.list-panel>.hint { padding:16px 0; }
+.desk-form { min-width:min(300px,72vw); }
+.desk-form fieldset { display:grid; gap:16px; margin:24px 0; }
+.desk-form label { font-size:14px; font-weight:600; display:grid; gap:6px; }
+.desk-form :is(input,textarea,select) { font:400 16px/1.4 var(--sans); width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--panel); }
+.desk-form [role=status]:not(:empty) { font-size:14px; margin:16px 0; }
+.course-card h2,.class-header h1,.profile b,.exam-row strong,.concept summary { overflow-wrap:anywhere; }
+@media(max-width:650px){.page-title .section-line { align-items:center; gap:8px; flex-wrap:wrap; }}
