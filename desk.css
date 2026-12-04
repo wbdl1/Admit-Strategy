@@ -50,3 +50,12 @@
 @media(max-width:650px){.source-dialog .smart-context { display:block; }.desk-disclosure { max-width:100%; }}
 
 .assistant-hero>.button { margin-top:16px; color:#233e32; background:#e3ecd7; }
+
+.family-beta{max-width:44rem;margin:0 auto;padding:32px 24px 48px;display:grid;gap:24px}
+.family-beta .brand{width:fit-content}.family-beta h1,.family-beta h2,.family-beta p{margin:0}
+.family-beta h1{font:400 clamp(2.5rem,7vw,3.5rem)/1.08 var(--serif,Georgia,serif)}
+.family-beta p{line-height:1.6}.family-beta summary{cursor:pointer;font-weight:600}
+.family-beta details p,.family-beta section p,.family-beta details a,.family-choice{margin-top:12px}
+.family-beta section,.family-choice{display:grid;gap:12px}.family-beta .button{justify-self:start}
+.family-choice label{line-height:1.5}.family-choice input{accent-color:var(--accent)}
+.family-beta a{text-decoration:underline}.family-beta .brand{text-decoration:none}
