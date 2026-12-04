@@ -1,3 +1,4 @@
+import {requestStudyPlan} from './desk-plan.js';
 import {createClient} from '@supabase/supabase-js';
 import {boundedFetch} from './network.js';
 import {DeskData} from './desk-data.js';
@@ -157,9 +158,33 @@ async function submitSource(file){
     active.assertOpen();
     const {subject,assessment}=setupContext(flow.goal,ctx.classes||[],ctx.exams||[]);
     const confirmed=ctx.course?null:flow.confirmedExam;
-    await service.launch({classId:ctx.course?.id||confirmed?.class_id,assessmentId:ctx.exam?.id||confirmed?.id,unitName:ctx.unit?.name,suggestedClassId:ctx.course?undefined:subject?.id,suggestedAssessmentId:ctx.course?undefined:assessment?.id},file);
+    await service.launch({classId:ctx.course?.id||confirmed?.class_id||(!ctx.course&&flow.savedPlan?.class_id)||undefined,assessmentId:ctx.exam?.id||confirmed?.id,unitName:ctx.unit?.name||(!ctx.course&&flow.savedPlan?.unit)||undefined,suggestedClassId:ctx.course?undefined:subject?.id,suggestedAssessmentId:ctx.course?undefined:assessment?.id},file);
     if(active.active()){active.invalidate('study_materials');accessLoad=null;}
   }finally{active.importOpening=false;}
+}
+function acceptPlan(conversation,saved){
+  conversation.savedPlan=saved;conversation.plan=null;conversation.planError='';
+  conversation.confirmedExam=conversation.exam=saved.assessment_id?{id:saved.assessment_id,class_id:saved.class_id,name:saved.assessment}:null;
+  conversation.ask='Your plan is saved. Which notes or study guide should we use for '+(saved.unit||saved.subject)+'?';
+  store.invalidate('classes','assessments','study_units','study_unit_assessments');
+  overviewLoad=null;
+}
+async function preparePlan(turns){
+  const active=store,conversation=flow;
+  if(!active?.canEdit||!context.eligible||conversation.planning)return;
+  conversation.turns=turns;conversation.planning=true;conversation.planError='';conversation.plan=null;conversation.ask='';
+  await render();
+  try{
+    const plan=await requestStudyPlan(active,config,turns);
+    if(flow!==conversation||!active.active())return;
+    if(plan.status==='confirmed'&&plan.result)acceptPlan(conversation,plan.result);
+    else conversation.plan=plan;
+  }catch(error){
+    if(flow===conversation&&active.active())conversation.planError=error.message;
+  }finally{
+    conversation.planning=false;
+    if(flow===conversation&&active.active()&&(!location.hash||location.hash==='#today'))await render();
+  }
 }
 async function render(){
   const active=store;if(!active)return;
@@ -276,7 +301,25 @@ document.addEventListener('click',async event=>{
       if(a.tester&&a.enabled){const s=await importService(active);await s.launch({classId:context.course?.id,assessmentId:context.exam?.id,unitName:context.unit?.name});}
       else addFile();
     }
+    if(d.do==='paste-notes'){flow.notes=flow.goal;flow.ask='What notes should we prepare?';await render();document.querySelector('#desk-notes')?.focus();}
     if(d.do==='describe'){
+      const goal=flow.goal.trim();
+      if(!goal){document.querySelector('#desk-goal')?.focus();return;}
+      if(goal.length>1200){flow.notes=goal;flow.ask='Use these notes to prepare practice?';await render();return;}
+      await preparePlan([goal]);
+    }
+    if(d.do==='choose-plan-exam'){
+      const exam=context.exams.find(e=>e.id===d.id),form=el.closest('[data-study-plan]');
+      if(exam&&form){
+        form.elements.subject.value=context.classes.find(c=>c.id===exam.class_id).name;
+        form.elements.assessment.value=exam.name;form.elements.due_date.value=exam.due_date;
+        flow.plan.proposal.kind=exam.kind;
+      }
+    }
+    if(d.do==='retry-plan')await preparePlan(flow.turns);
+    if(d.do==='edit-plan'){flow.editPlan=true;await render();}
+    if(d.do==='basic-plan'){
+      flow.planError='';flow.plan=null;flow.turns=null;
       const goal=flow.goal.trim();if(!goal){document.querySelector('#desk-goal')?.focus();return;}
       if(goal.includes('\n')||goal.length>=350){await submitSource(new File([goal],'Study notes.txt',{type:'text/plain'}));return;}
       const {subject,assessment}=setupContext(goal,context.classes,context.exams);
@@ -312,7 +355,30 @@ document.addEventListener('click',async event=>{
   }catch(e){if(active.active())toast(e.message);}finally{if(el.isConnected&&d.do==='material')el.disabled=false;}
 });
 document.addEventListener('submit',async e=>{
-  const form=e.target;if(!form.matches('[data-assessment-proposal]'))return;
+  const form=e.target;
+  if(form.matches('[data-plan-reply]')){
+    e.preventDefault();
+    const reply=new FormData(form).get('reply').trim();
+    if(reply&&flow.turns?.length<4)await preparePlan([...flow.turns,reply]);
+    return;
+  }
+  if(form.matches('[data-study-plan]')){
+    e.preventDefault();
+    const active=store,conversation=flow,plan=conversation.plan;
+    if(!active?.canEdit||!plan||conversation.saving)return;
+    const values=Object.fromEntries(new FormData(form)),status=form.querySelector('[role=status]');
+    if(values.assessment.trim()&&!values.due_date){status.textContent='Enter the assessment date, or leave the assessment blank.';return;}
+    conversation.saving=true;
+    form.querySelector('fieldset').disabled=form.querySelector('button').disabled=true;
+    status.textContent='Saving your plan…';
+    try{
+      const saved=await active.portal.rpc('confirm_study_setup',{p_job:plan.id,p_class:values.subject.trim(),p_unit:values.unit.trim(),p_assessment:values.assessment.trim(),p_kind:plan.proposal.kind,p_date:values.assessment.trim()?values.due_date:null});
+      if(active.active()&&flow===conversation){acceptPlan(conversation,saved);await render();}
+    }catch(error){if(active.active()&&form.isConnected)status.textContent=error.message;}
+    finally{conversation.saving=false;form.querySelector('fieldset').disabled=form.querySelector('button').disabled=false;}
+    return;
+  }
+  if(!form.matches('[data-assessment-proposal]'))return;
   e.preventDefault();
   const active=store,conversation=flow,draft=conversation.proposal;
   if(!active?.canEdit||!draft||conversation.saving)return;
