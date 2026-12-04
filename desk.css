@@ -11,6 +11,16 @@
 .desk-form label { font-size:14px; font-weight:600; display:grid; gap:6px; }
 .desk-form :is(input,textarea,select) { font:400 16px/1.4 var(--sans); width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--panel); }
 .desk-form [role=status]:not(:empty) { font-size:14px; margin:16px 0; }
+.desk-proposal { min-width:0; margin-top:24px; }
+.desk-calendar-matches { font-size:14px; margin:8px 0 16px; }
+.desk-calendar-matches summary { cursor:pointer; color:var(--muted); }
+.desk-calendar-matches button { display:block; }
+.desk-proposal h3 { font:500 24px/1.2 var(--title); }
+.desk-proposal fieldset { margin:16px 0; }
+.desk-proposal-context { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:12px; }
+.desk-proposal-context :is(input,select) { min-width:0; }
+@media(max-width:650px){.desk-conversation-greeting { display:none; }}
+@media(max-width:350px){.desk-proposal-context { grid-template-columns:minmax(0,1fr); }}
 .course-card h2,.class-header h1,.profile b,.exam-row strong,.concept summary { overflow-wrap:anywhere; }
 @media(max-width:650px){.page-title .section-line { align-items:center; gap:8px; flex-wrap:wrap; }}
 .desk-disclosure { position:relative; z-index:1; color:#e0e9d5; font-size:12px; margin-top:12px; }

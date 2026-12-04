@@ -7,7 +7,8 @@ import {renderArt} from '../preview/illustrations.js';
 import {btn,empty,esc,icon} from '../preview/ui.js';
 import {materialTypes} from './material-picker.js';
 import {DeskPractice} from './desk-practice.js';
-import {setupContext,todayView} from './desk-today.js';
+import {assessmentSuggestion,calendarOptions,confirmAssessment} from './desk-assessment-setup.js';
+import {qatarDay,setupContext,todayView} from './desk-today.js';
 import {normalizeRecord} from './portal-data.js';
 import {clearOtherStudyDrafts} from './study-session-draft.js';
 
@@ -155,7 +156,8 @@ async function submitSource(file){
     const service=await importService(active);
     active.assertOpen();
     const {subject,assessment}=setupContext(flow.goal,ctx.classes||[],ctx.exams||[]);
-    await service.launch({classId:ctx.course?.id,assessmentId:ctx.exam?.id,unitName:ctx.unit?.name,suggestedClassId:subject?.id,suggestedAssessmentId:assessment?.id},file);
+    const confirmed=ctx.course?null:flow.confirmedExam;
+    await service.launch({classId:ctx.course?.id||confirmed?.class_id,assessmentId:ctx.exam?.id||confirmed?.id,unitName:ctx.unit?.name,suggestedClassId:ctx.course?undefined:subject?.id,suggestedAssessmentId:ctx.course?undefined:assessment?.id},file);
     if(active.active()){active.invalidate('study_materials');accessLoad=null;}
   }finally{active.importOpening=false;}
 }
@@ -278,9 +280,16 @@ document.addEventListener('click',async event=>{
       const goal=flow.goal.trim();if(!goal){document.querySelector('#desk-goal')?.focus();return;}
       if(goal.includes('\n')||goal.length>=350){await submitSource(new File([goal],'Study notes.txt',{type:'text/plain'}));return;}
       const {subject,assessment}=setupContext(goal,context.classes,context.exams);
-      flow.ask=assessment?'What notes or study guide should we use for '+assessment.name+'?':subject?'What material should we use for '+subject.name+'?':'Which notes or study guide cover the topics you want to practise?';
-      await render();document.querySelector('#desk-notes')?.focus();
+      flow.exam=assessment;flow.confirmedExam=null;
+      flow.proposal=context.classes.length?assessmentSuggestion(goal,{subject,assessment},qatarDay()):null;
+      flow.ask=flow.proposal?'Check the class and date, then add your study material.':assessment?'What notes or study guide should we use for '+assessment.name+'?':subject?'What material should we use for '+subject.name+'?':'Which notes or study guide cover the topics you want to practise?';
+      await render();document.querySelector('[data-assessment-proposal] h3, #desk-notes')?.focus({preventScroll:true});
     }
+    if(d.do==='use-assessment'&&!flow.saving){
+      const exam=context.exams.find(e=>e.id===d.id&&e.class_id===flow.proposal?.class_id&&e.due_date===flow.proposal?.due_date&&e.kind===flow.proposal?.kind);
+      if(exam){flow.confirmedExam=flow.exam=exam;flow.proposal=null;flow.ask='What notes or study guide should we use for '+exam.name+'?';await render();document.querySelector('#desk-notes')?.focus();}
+    }
+    if(d.do==='skip-assessment'){flow.proposal=null;flow.ask='Which notes or study guide should we use?';await render();document.querySelector('#desk-notes')?.focus();}
     if(d.do==='setup-reset'){flow={goal:'',notes:''};await render();}
     if(d.do==='prepare-notes'){
       if(!flow.notes.trim()){document.querySelector('#desk-notes')?.focus();return;}
@@ -302,7 +311,32 @@ document.addEventListener('click',async event=>{
     }
   }catch(e){if(active.active())toast(e.message);}finally{if(el.isConnected&&d.do==='material')el.disabled=false;}
 });
+document.addEventListener('submit',async e=>{
+  const form=e.target;if(!form.matches('[data-assessment-proposal]'))return;
+  e.preventDefault();
+  const active=store,conversation=flow,draft=conversation.proposal;
+  if(!active?.canEdit||!draft||conversation.saving)return;
+  const {name,class_id,due_date}=Object.fromEntries(new FormData(form));
+  const status=form.querySelector('[role=status]');
+  if(!name.trim()||!context.classes.some(c=>c.id===class_id)){status.textContent='Choose a class and enter an assessment name.';return;}
+  const values={name:name.trim(),class_id,due_date,kind:draft.kind};
+  conversation.saving=true;
+  const controls=form.querySelectorAll('fieldset, button');
+  controls.forEach(el=>el.disabled=true);status.textContent='Checking your calendar…';
+  try{
+    const saved=await confirmAssessment(active,values);
+    if(!active.active()||flow!==conversation)return;
+    overviewLoad=null;conversation.confirmedExam=conversation.exam=saved;conversation.proposal=null;
+    conversation.ask='What notes or study guide should we use for '+saved.name+'?';
+    if(form.isConnected){await render();document.querySelector('#desk-notes')?.focus({preventScroll:true});}
+  }catch(error){if(active.active()&&form.isConnected)status.textContent=error.message;}
+  finally{conversation.saving=false;controls.forEach(el=>el.disabled=false);}
+});
 document.addEventListener('input',e=>{
+  if(e.target.closest('[data-assessment-proposal]')&&flow.proposal&&['name','class_id','due_date'].includes(e.target.name)){
+    flow.proposal[e.target.name]=e.target.value;
+    if(e.target.name!=='name')e.target.form.querySelector('[data-calendar-options]').innerHTML=calendarOptions(flow.proposal,context.exams);
+  }
   if(e.target.id==='desk-goal')flow.goal=e.target.value;
   if(e.target.id==='desk-notes')flow.notes=e.target.value;
   if(e.target.id==='desk-answer')practice?.input(e.target.value);
