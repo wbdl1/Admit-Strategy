@@ -6,13 +6,18 @@ import {showEditor} from './desk-editor.js';
 import {renderArt} from '../preview/illustrations.js';
 import {btn,empty,esc,icon} from '../preview/ui.js';
 import {materialTypes} from './material-picker.js';
+import {DeskPractice} from './desk-practice.js';
+import {setupContext,todayView} from './desk-today.js';
+import {normalizeRecord} from './portal-data.js';
+import {clearOtherStudyDrafts} from './study-session-draft.js';
 
 const config=window.ADMIT_CONFIG;
 const client=config.backend==='supabase'?createClient(config.supabaseUrl,config.publishableKey,{global:{fetch:boundedFetch()},auth:{flowType:'pkce'}}):null;
 const main=document.querySelector('main'),dialog=document.querySelector('dialog');
-const routes=[['classes','Classes','book'],['assessments','Assessments','calendar'],['materials','Materials','folder']];
+const routes=[['today','Today','today'],['classes','Classes','book'],['assessments','Assessments','calendar'],['materials','Materials','folder']];
 const portalHref='portal.html?desk=1';
 let actor=null,identity=null,store=null,uploads=null,authVersion=0,renderVersion=0,context={},selectedUnit='',lastRoute='',timer,themeVersion=0;
+let practice,smart,basic,setupLoad,accessLoad,overviewLoad,flow={goal:'',notes:''};
 const theme=window.AdmitAppearance;
 function toast(text){
   const target=document.querySelector('#toast');target.textContent=text;target.classList.add('show');
@@ -21,9 +26,10 @@ function toast(text){
 function closeDialog(){dialog.oncancel=null;if(dialog.open)dialog.close();dialog.replaceChildren();}
 function clearWorkspace(){
   ++authVersion;++renderVersion;++themeVersion;
+  smart?.dispose();basic?.dispose();smart=basic=practice=setupLoad=accessLoad=overviewLoad=null;flow={goal:'',notes:''};
   if(uploads)for(const job of uploads.jobs.values())uploads.pause(job.id);
   store=null;uploads=null;actor=null;identity=null;context={};selectedUnit='';lastRoute='';
-  document.body.classList.remove('drawer-open');closeDialog();
+  document.body.classList.remove('drawer-open','focused');closeDialog();
   for(const id of ['sidebar','topbar','mobile-nav','toast'])document.getElementById(id).replaceChildren();
   document.title='Study desk · Admit Strategy';main.replaceChildren();
 }
@@ -52,8 +58,11 @@ async function openSession(session){
     const access=await client.rpc('workspace_access',{p_student_id:student.id});
     if(version!==authVersion)return;
     if(access.error&&access.error.code!=='42501')throw Error('Your workspace permissions could not be checked.');
-    actor=user.id;identity=student.profiles.display_name;
+    actor=user.id;clearOtherStudyDrafts(actor);identity=student.profiles.display_name;
     const opened=new DeskData(client,student,access.data||{},()=>store===opened,locked);store=opened;
+    practice=new DeskPractice(opened,actor,config,()=>{
+      if(location.hash.startsWith('#practice/')&&opened.active())renderPractice();
+    });
     document.body.classList.remove('desk-gated');await render();
   }catch{
     if(version!==authVersion)return;
@@ -62,7 +71,7 @@ async function openSession(session){
 }
 if(client){
   client.auth.onAuthStateChange((event,session)=>{
-    if(!session||event==='SIGNED_OUT'){locked();return;}
+    if(!session||event==='SIGNED_OUT'){clearOtherStudyDrafts(null);locked();return;}
     if(actor&&session.user.id!==actor)clearWorkspace();
     if(['INITIAL_SESSION','SIGNED_IN','USER_UPDATED','TOKEN_REFRESHED'].includes(event))setTimeout(()=>openSession(session),0);
   });
@@ -74,14 +83,89 @@ function shell(section){
   const links=routes.map(nav).join('');
   document.querySelector('#sidebar').innerHTML=`<a class="brand" href="#classes"><span class="brandmark"><i></i><i></i><i></i></span><span>Admit Strategy</span></a><button class="drawer-close" data-do="drawer" aria-label="Close menu">${icon('close')}</button><nav aria-label="Workspace"><div class="nav-group"><span>Workspace</span>${links}</div></nav><div class="sidebar-foot"><a class="nav-link" href="portal.html">${icon('today',18)} Full portal</a><div class="profile"><span class="avatar">${esc(Array.from(identity||'S')[0])}</span><span><b>${esc(identity||'Student')}</b><small>Student workspace</small></span></div></div>`;
   document.querySelector('#topbar').innerHTML=`<div class="crumb"><button class="mobile-menu" data-do="drawer" aria-label="Open navigation">${icon('menu')}</button>${icon('book',16)}<span class="crumb-workspace">Workspace</span><span class="crumb-brand">Admit Strategy</span><i>/</i><strong>${routes.find(r=>r[0]===section)?.[1]||'Classes'}</strong></div><button class="icon-button" data-do="theme" aria-label="Appearance">${icon(document.documentElement.dataset.theme==='dark'?'moon':'sun',17)}</button>`;
-  document.querySelector('#mobile-nav').innerHTML=links+`<button class="nav-link" data-do="drawer">${icon('menu',19)}<span>More</span></button>`;
+  document.querySelector('#mobile-nav').innerHTML=routes.slice(0,3).map(nav).join('')+`<button class="nav-link" data-do="drawer">${icon('menu',19)}<span>More</span></button>`;
+}
+function access(active){
+  return accessLoad??=active.portal.rpc('smart_import_access',{p_student:active.student.id}).catch(()=>{
+    if(active.active())accessLoad=null;
+    return {};
+  });
+}
+function overview(active){
+  return overviewLoad??=active.portal.rpc('study_overview',{p_student_id:active.student.id}).catch(e=>{
+    if(active.active())overviewLoad=null;throw e;
+  });
+}
+function renderPractice(){
+  if(!practice||practice.session?.session?.id!==location.hash.split('/')[1])return;
+  main.innerHTML=practice.render(context.classes||[],context.eligible);
+}
+async function startPractice(request){
+  const active=store;
+  if(!active?.canEdit)return;
+  const result=await practice.start(request);
+  if(!active.active())return;
+  overviewLoad=null;
+  if(!result?.active)return;
+  closeDialog();
+  dialog.innerHTML=`<div class="section-line"><h2>Unfinished practice</h2>${btn('close','Close','link')}</div><p class="hint">Continue your saved set or finish it and start this one.</p><div class="actions">${btn('continue-active','Continue studying','primary','arrow')}${btn('replace-active','Start new set','secondary')}</div><p role="status"></p>`;
+  dialog.querySelector('[data-do=continue-active]').onclick=()=>{dialog.close();location.hash='practice/'+result.active.id;};
+  dialog.querySelector('[data-do=replace-active]').onclick=async e=>{
+    const button=e.currentTarget;button.disabled=true;
+    try{await practice.start(request,true);if(active.active())dialog.close();}
+    catch(error){if(active.active()){dialog.querySelector('[role=status]').textContent=error.message;button.disabled=false;}}
+  };
+  dialog.showModal();
+}
+async function importService(active){
+  if(setupLoad){
+    const service=await setupLoad;
+    const [classes,exams]=await Promise.all([active.rows('classes'),active.rows('assessments')]);
+    active.assertOpen();
+    active.portal.data.classes=classes.map(c=>normalizeRecord('classes',c));
+    active.portal.data.assessments=exams.map(e=>normalizeRecord('assessments',e,active.portal.data.classes));
+    return service;
+  }
+  setupLoad=(async()=>{
+    const [{SmartImport},{FileUploads},{SourcesWorkspace},classes,exams]=await Promise.all([
+      import('./smart-import.js'),import('./files.js'),import('./sources.js'),active.rows('classes'),active.rows('assessments')
+    ]);
+    active.assertOpen();
+    const portal=active.portal;
+    portal.data.classes=classes.map(c=>normalizeRecord('classes',c));
+    portal.data.assessments=exams.map(e=>normalizeRecord('assessments',e,portal.data.classes));
+    const changed=async()=>{
+      if(!active.active())return;
+      active.invalidate('classes','study_units','review_cards','study_materials','assessments','study_unit_assessments');overviewLoad=null;
+    };
+    uploads??=new FileUploads({portal,config});
+    const options={portal,config,uploads,isActive:()=>active.active(),onChange:changed};
+    basic=new SourcesWorkspace(options);
+    smart=new SmartImport({...options,reviewExcerpt:true,openBasic:(material,ctx)=>basic.open(material,ctx),onStart:startPractice});
+    return smart;
+  })().catch(e=>{if(active.active())setupLoad=null;throw e;});
+  return setupLoad;
+}
+async function submitSource(file){
+  const active=store,ctx=context;
+  if(!active?.canEdit||!file)return;
+  if(active.importOpening)return;
+  active.importOpening=true;
+  try{
+    const service=await importService(active);
+    active.assertOpen();
+    const {subject,assessment}=setupContext(flow.goal,ctx.classes||[],ctx.exams||[]);
+    await service.launch({classId:ctx.course?.id,assessmentId:ctx.exam?.id,unitName:ctx.unit?.name,suggestedClassId:subject?.id,suggestedAssessmentId:assessment?.id},file);
+    if(active.active()){active.invalidate('study_materials');accessLoad=null;}
+  }finally{active.importOpening=false;}
 }
 async function render(){
   const active=store;if(!active)return;
-  const version=++renderVersion,hash=location.hash.slice(1)||'classes',[view,id,unitId]=hash.split('/');
+  const version=++renderVersion,hash=location.hash.slice(1)||'today',[view,id,unitId]=hash.split('/');
   const section=view==='assessment'?'assessments':view==='class'?'classes':routes.some(r=>r[0]===view)?view:'classes';
   const changed=lastRoute!==hash;lastRoute=hash;
-  shell(section);document.body.classList.remove('drawer-open');
+  shell(section);if(view==='practice')document.querySelector('.crumb strong').textContent='Study';document.body.classList.remove('drawer-open');
+  document.body.classList.toggle('focused',view==='practice');
   if(changed){context={};selectedUnit=unitId||'';main.innerHTML='<div class="pending" role="status"><span class="spinner"></span>Opening your workspace…</div>';window.scrollTo(0,0);}
   try{
     const [classes,allExams]=await Promise.all([active.rows('classes'),section==='materials'?[]:active.rows('assessments')]);
@@ -90,7 +174,16 @@ async function render(){
     const exams=allExams.filter(e=>activeClasses.has(e.class_id)).sort((a,b)=>a.due_date.localeCompare(b.due_date)||a.name.localeCompare(b.name));
     const ctx={classes,exams,write:active.canEdit};
     let content;
-    if(view==='class'||view==='assessment'){
+    if(view==='today'){
+      const [o,a]=await Promise.all([overview(active),access(active)]);
+      Object.assign(ctx,{overview:o,identity,eligible:ctx.write&&a.enabled&&a.tester,latest:a.latest?.proposal?a.latest:null});
+      content=todayView(ctx,flow);
+    }else if(view==='practice'){
+      const [,a]=await Promise.all([practice.open(id),access(active)]);
+      if(!active.active()||version!==renderVersion)return;
+      ctx.eligible=ctx.write&&a.enabled&&a.tester;
+      content=practice.render(classes,ctx.eligible);
+    }else if(view==='class'||view==='assessment'){
       const exam=view==='assessment'?exams.find(e=>e.id===id):null,course=classes.find(c=>c.id===(view==='assessment'?exam?.class_id:id));
       if(!course)content=empty('Item unavailable','It may have been archived or moved.',`<a class="textlink" href="#${section}">Back to ${section}</a>`);
       else{
@@ -105,7 +198,7 @@ async function render(){
     else{ctx.units=await active.rows('study_units');content=classesView(ctx);}
     if(version!==renderVersion||!active.active())return;
     context=ctx;main.innerHTML=content;renderArt(main);if(changed)main.focus({preventScroll:true});
-    document.title=(ctx.exam?.name||ctx.course?.name||routes.find(r=>r[0]===section)[1])+' · Admit Strategy';
+    document.title=(view==='practice'?'Study':ctx.exam?.name||ctx.course?.name||routes.find(r=>r[0]===section)[1])+' · Admit Strategy';
   }catch(e){
     if(version!==renderVersion||!active.active())return;
     context={};main.innerHTML=empty('Couldn’t open this page',e.message,btn('retry','Try again','primary','flip'));
@@ -115,6 +208,7 @@ function edit(table,id){
   const records={classes:context.classes,assessments:context.exams,study_units:context.units,review_cards:context.cards,study_materials:context.materials};
   const row=records[table]?.find(r=>r.id===id);if(id&&!row)return;
   showEditor({dialog,store,table,row,...context,onSaved:(result,archived)=>{
+    overviewLoad=null;
     if(result)toast(archived?'Archived':'Saved ✓');
     if(archived&&(row?.id===context.course?.id||row?.id===context.exam?.id))location.hash=table==='classes'?'classes':'assessments';
     else if(!row&&table==='classes'&&result?.record?.id)location.hash='class/'+result.record.id;
@@ -175,13 +269,47 @@ document.addEventListener('click',async event=>{
     if(d.do==='theme')appearance();
     if(d.do==='close')dialog.close();
     if(d.do==='edit')edit(d.table,d.id);
-    if(d.do==='upload')addFile();
+    if(d.do==='upload'){
+      const a=await access(active);if(!active.active())return;
+      if(a.tester&&a.enabled){const s=await importService(active);await s.launch({classId:context.course?.id,assessmentId:context.exam?.id,unitName:context.unit?.name});}
+      else addFile();
+    }
+    if(d.do==='describe'){
+      const goal=flow.goal.trim();if(!goal){document.querySelector('#desk-goal')?.focus();return;}
+      if(goal.includes('\n')||goal.length>=350){await submitSource(new File([goal],'Study notes.txt',{type:'text/plain'}));return;}
+      const {subject,assessment}=setupContext(goal,context.classes,context.exams);
+      flow.ask=assessment?'What notes or study guide should we use for '+assessment.name+'?':subject?'What material should we use for '+subject.name+'?':'Which notes or study guide cover the topics you want to practise?';
+      await render();document.querySelector('#desk-notes')?.focus();
+    }
+    if(d.do==='setup-reset'){flow={goal:'',notes:''};await render();}
+    if(d.do==='prepare-notes'){
+      if(!flow.notes.trim()){document.querySelector('#desk-notes')?.focus();return;}
+      await submitSource(new File([flow.notes.trim()],'Study notes.txt',{type:'text/plain'}));
+    }
+    if(d.do==='resume-import'){
+      const s=await importService(active);await s.launch({});if(active.active()&&!s.busy)await s.act('resume');
+    }
+    if(d.do==='start-unit')await startPractice({classId:context.course.id,unitId:context.unit?.id,assessmentId:context.exam?.id,method:d.method||'learn',cards:context.unit?null:context.cards.filter(c=>!c.unit_id).slice(0,100).map(c=>c.id)});
+    if(d.do==='recommended'){
+      const g=context.overview.groups.find(g=>g.class_id===d.cid&&String(g.unit_id||'')===d.uid&&String(g.assessment_id||'')===d.exam);
+      if(g)await startPractice({classId:g.class_id,unitId:g.unit_id,assessmentId:g.assessment_id,method:g.weak_count?'learn':g.assessment_id?'quiz_choice':'flashcard'});
+    }
+    if(d.do.startsWith('practice-')){await practice.action(d.do,d);overviewLoad=null;}
     if(d.do==='material'){
       const row=context.materials?.find(m=>m.id===d.id);if(!row)return;el.disabled=true;
       const url=await active.fileUrl(row);if(!active.active()||!el.isConnected)return;
       const link=document.createElement('a');link.href=url;link.rel='noopener noreferrer';link.target='_blank';document.body.append(link);link.click();link.remove();
     }
   }catch(e){if(active.active())toast(e.message);}finally{if(el.isConnected&&d.do==='material')el.disabled=false;}
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='desk-goal')flow.goal=e.target.value;
+  if(e.target.id==='desk-notes')flow.notes=e.target.value;
+  if(e.target.id==='desk-answer')practice?.input(e.target.value);
+});
+document.addEventListener('change',e=>{
+  if(e.target.matches('[data-setup-file]')){const file=e.target.files[0];e.target.value='';submitSource(file).catch(err=>toast(err.message));}
+  if(e.target.matches('[data-meaning]')&&practice)practice.optIn=e.target.checked;
 });
 window.addEventListener('hashchange',()=>{closeDialog();render();});
 window.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('drawer-open');});

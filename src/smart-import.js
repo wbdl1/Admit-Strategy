@@ -8,8 +8,8 @@ const methodOptions={quiz_written:'Written quiz',quiz_choice:'Multiple choice',f
 const button=(action,label,primary=false)=>'<button type="button" class="btn'+(primary?'':' secondary')+'" data-smart="'+action+'">'+label+'</button>';
 
 export class SmartImport {
-  constructor({portal,config,uploads,isActive,onChange,openBasic}) {
-    Object.assign(this,{portal,config,uploads,isActive,onChange,openBasic});
+  constructor({portal,config,uploads,isActive,onChange,openBasic,onStart,reviewExcerpt=false}) {
+    Object.assign(this,{portal,config,uploads,isActive,onChange,openBasic,onStart,reviewExcerpt});
     this.student=portal.studentId;
   }
   active(){return !this.disposed&&this.portal.studentId===this.student&&this.isActive();}
@@ -145,7 +145,7 @@ export class SmartImport {
       this.sections=this.sections.filter(s=>s.text.trim());
       if(!this.sections.length)throw Error('No readable text found. Paste checked text or choose a clearer source.');
       this.allSections=this.sections;this.sectionStart=0;this.sections=excerptSections(this.allSections);
-      if(extraction.photo||this.allSections.length>this.sections.length||this.sections.some((v,i)=>v.text!==this.allSections[i].text.trim()))this.transcript();
+      if(this.reviewExcerpt||extraction.photo||this.allSections.length>this.sections.length||this.sections.some((v,i)=>v.text!==this.allSections[i].text.trim()))this.transcript();
       else await this.prepare(false);
     }catch(e){if(this.active()){this.panel(button('basic','Use basic extraction')+button('new','Choose or paste material'));this.message(e.message);}}
   }
@@ -242,6 +242,10 @@ export class SmartImport {
     this.portal.ingest('study_materials',[r.material],{confirmed:true});
     await this.onChange(r.class.id);
     if(!this.active())return;
+    if(this.onStart){
+      this.dialog.close();
+      return this.onStart({classId:r.class.id,unitId:r.unit_id,assessmentId:r.assessment_id,method:this.method,cards:r.cards,jobId:this.draft.id});
+    }
     const start=document.createElement('button');
     Object.assign(start.dataset,{startStudy:r.class.id,studyUnit:r.unit_id,studyFocus:'practice',studyMethod:this.method,studyCards:JSON.stringify(r.cards),smartJob:this.draft.id});if(r.assessment_id)start.dataset.studyAssessment=r.assessment_id;
     this.dialog.append(start);this.dialog.close();start.click();start.remove();
