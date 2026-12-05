@@ -45,3 +45,26 @@ test('Today uses actual assessment relationships and safe data when AI is unavai
   const html=todayView({classes:cls,exams:[exam],write:true,eligible:false,overview:{activity:{answers_7d:7,concepts_7d:4,days_7d:2}},identity:'Synthetic'}, {});
   assert.match(html,/7 <span>answers/);assert.match(html,/4 concepts · 2 study days/);assert.doesNotMatch(html,/Send study request|sample guide/i);
 });
+
+test('Teach It asks about the explanation, saves the actual reply once, and supports correction',async()=>{
+  const {p,store,calls,initial}=fixture();initial.session.method='feynman';p.adopt(initial);
+  const requests=[];
+  store.portal.client.functions.invoke=async(_,opts)=>{
+    requests.push(opts.body);
+    return {data:{id:'parent',status:'ready',advice:{verdict:'partly_correct',feedback:'Name the direction.',followup:'Where do the particles go?'}}};
+  };
+  p.input('The particles move.');await p.action('practice-lesson-send',{});
+  assert.equal(calls.length,0);assert.equal(requests[0].action,'teach');assert.equal(p.drafts.get('response-i').response,'');
+  assert.match(p.render([],true),/Where do the particles go/);
+  p.input('They move down the gradient.');await p.action('practice-lesson-send',{});
+  assert.equal(requests[1].parent,'parent');assert.equal(requests[1].response,'They move down the gradient.');
+  assert.equal(calls[0][0],'confirm_written_feedback');assert.equal(p.feedback.rating,'partly');
+  await p.action('practice-correct',{});assert.equal(calls[1][0],'correct_typed_study_answer');
+});
+test('uncertain Guided Recall feedback waits and reuses the original evaluation',async()=>{
+  const {p,store,calls,initial}=fixture();initial.session.method='blurting';p.adopt(initial);let count=0;
+  store.portal.client.functions.invoke=async()=>{count++;return {data:{id:'j',status:'ready',advice:{verdict:'uncertain',feedback:'Which gradient?'}}};};
+  p.input('It moves that way.');await p.action('practice-lesson-send',{});
+  assert.equal(calls.length,0);await p.action('practice-lesson-rate',{rating:'partly'});
+  assert.equal(count,1);assert.equal(calls[0][1].p_rating,'partly');
+});

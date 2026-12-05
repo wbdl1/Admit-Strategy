@@ -17,6 +17,7 @@ function fields(state){
  for(const item of items){
   if(item.answered_at||item.skipped_at)continue;
   const card=cards.find(c=>c.id===item.review_card_id);
+  if(card&&session.method==='feynman')entries.push({key:'lesson-'+item.id,name:'turn',version:card.row_version,limit:2000});
   if(card)entries.push({key:'response-'+item.id,name:'response',version:card.row_version,limit:4000});
  }
  if(!session.reflection_revealed_at&&['feynman','blurting'].includes(session.method)){

@@ -3,13 +3,15 @@ import {answerChoices,latestConceptOutcomes,methodNames} from './study-methods.j
 import {StudySessionDrafts} from './study-session-draft.js';
 import {checkStudyItem} from './study-checking.js';
 
-const supported=new Set(['quiz_written','quiz_choice','flashcard','learn']);
+import {DeskLesson,lessonNames} from './desk-lesson.js';
+
+const supported=new Set(['quiz_written','quiz_choice','flashcard','learn','feynman','blurting','diagram']);
 const ratings={knew:'Correct',partly:'Partly correct',missed:'Let’s revisit this'};
 const fromVerdict={correct:'knew',partly_correct:'partly',incorrect:'missed'};
 export class DeskPractice{
   constructor(store,actor,config,draw){
     Object.assign(this,{store,config,draw});this.sessionDrafts=new StudySessionDrafts(actor,store.student.id);
-    this.drafts=new Map();this.loads=new Map();
+    this.lesson=new DeskLesson(this);this.drafts=new Map();this.loads=new Map();
   }
   active(){return this.store.active();}
   async run(rpc,args){
@@ -18,14 +20,14 @@ export class DeskPractice{
     if(!this.active())throw Error('Workspace closed.');
     return result;
   }
-  async start({classId,unitId,assessmentId,method='quiz_written',cards=null,jobId=null},replace=false){
+  async start({classId,unitId,assessmentId,method='quiz_written',cards=null,jobId=null,diagramId=null},replace=false){
     if(this.busy||!this.store.canEdit||!supported.has(method))return;
-    const params={p_class_id:classId,p_unit_id:unitId||null,p_assessment_id:assessmentId||null,p_focus:'practice',p_method:method,p_checking_mode:'normal',p_shuffle:false,p_card_ids:cards,p_replace_active:replace};
+    const params=method==='diagram'?{p_diagram_id:diagramId,p_replace_active:replace}:{p_class_id:classId,p_unit_id:unitId||null,p_assessment_id:assessmentId||null,p_focus:'practice',p_method:method,p_checking_mode:'normal',p_shuffle:false,p_card_ids:cards,p_replace_active:replace};
     const identity=JSON.stringify(params);
     if(this.startJob?.identity!==identity)this.startJob={identity,key:crypto.randomUUID()};
     this.busy=true;
     try{
-      const result=await this.run('start_study_experience',{...params,p_request_key:this.startJob.key});
+      const result=await this.run(method==='diagram'?'start_model_experience':'start_study_experience',{...params,p_request_key:this.startJob.key});
       if(result.resume_required)return {active:result.active_session};
       this.startJob=null;this.adopt(result);this.jobId=jobId;
       location.hash='practice/'+result.session.id;
@@ -38,7 +40,7 @@ export class DeskPractice{
     this.session=state;this.feedback=null;this.choice=null;this.flipped=false;
     this.advice=null;this.pending=null;this.problem='';
     this.started=performance.now();
-    if(changed){this.drafts.clear();this.optIn=false;this.jobId=null;}
+    if(changed){this.lesson.leave();this.drafts.clear();this.optIn=false;this.jobId=null;}
     this.sessionDrafts.restore(this);
   }
   async open(id){
@@ -48,6 +50,18 @@ export class DeskPractice{
       this.loads.set(id,pending);
     }
     const state=await this.loads.get(id);if(location.hash==='#practice/'+id)this.adopt(state);
+  }
+  dispose(){this.lesson.leave();if(this.image)URL.revokeObjectURL(this.image);this.image=null;}
+  async loadImage(){
+    const file=this.session?.session.diagram_file_id;
+    if(file===this.imageId&&this.image)return;
+    if(this.image)URL.revokeObjectURL(this.image);
+    this.image=null;this.imageId=file;if(!file)return;
+    try{
+      const {privateStudyImage}=await import('./study-diagrams.js');
+      const url=await privateStudyImage(this.store.portal,file);
+      if(this.active()&&this.session?.session.diagram_file_id===file)this.image=url;else URL.revokeObjectURL(url);
+    }catch{this.problem='The diagram could not load. Retry to see its labels.';}
   }
   get item(){return this.session?.items.find(i=>!i.answered_at&&!i.skipped_at&&this.session.cards.some(c=>c.id===i.review_card_id));}
   get card(){return this.session?.cards.find(c=>c.id===this.item?.review_card_id);}
@@ -64,7 +78,12 @@ export class DeskPractice{
       inner=`<section class="question-panel"><header class="progress-head"><span>Answer saved</span><span>${done} of ${total}</span></header>${bar(done,total)}<h2 class="question">${esc(f.question)}</h2><div class="feedback ${esc(f.rating)}"><div class="feedback-heading">${icon(f.rating==='knew'?'check':'sprout')}<h3>${esc(f.self?{knew:'Recalled',partly:'Almost',missed:'Review again'}[f.rating]:ratings[f.rating])}</h3></div>${f.message?`<p>${esc(f.message)}</p>`:''}<p class="reference"><strong>Study answer</strong> ${esc(f.answer)}</p>${f.evidence?`<blockquote>${esc(f.evidence)}</blockquote>`:''}${correctable?btn('practice-correct','I was correct','link'):''}</div><footer class="question-foot"><span>${f.date?'Next review · '+esc(f.date):'Review schedule saved'}</span>${btn('practice-next',item?'Next question':'View results','primary','arrow')}</footer></section>`;
     }else if(!item||session.status!=='active'){
       const summary=latestConceptOutcomes(st.items);
-      inner=`<section class="finish-panel"><div class="finish-icon">${icon('check',32)}</div><p class="eyebrow">Session complete</p><h2>Practice complete.</h2><div class="summary-nums"><div><b>${summary.concepts}</b>Reviewed</div><div><b>${summary.knew}</b>Recalled</div><div><b>${summary.missed+summary.partly}</b>To revisit</div></div>${back}</section>`;
+      inner=`<section class="finish-panel"><div class="finish-icon">${icon('check',32)}</div><p class="eyebrow">Session complete</p><h2>${session.method==='feynman'?'Teaching summary':session.method==='blurting'?'Recall complete':'Practice complete'}.</h2><div class="summary-nums"><div><b>${summary.concepts}</b>Reviewed</div><div><b>${summary.knew}</b>Recalled</div><div><b>${summary.missed+summary.partly}</b>To revisit</div></div>${back}</section>`;
+    }else if(session.method==='diagram'){
+      const markers=st.items.map(i=>`<span class="desk-marker ${i.id===item.id?'current':''}" style="left:${Number(i.label_x)}%;top:${Number(i.label_y)}%">${Number(i.position)}</span>`).join('');
+      inner=`<section class="question-panel"><header class="progress-head"><span>${esc(session.diagram_title)}</span><span>${done} of ${total}</span></header>${bar(done,total)}${this.image?`<div class="desk-model"><img src="${esc(this.image)}" alt="Private diagram with numbered locations">${markers}</div><h2 class="question">Label location ${Number(item.position)}</h2><label class="field-label" for="desk-answer">Your label</label><input id="desk-answer" maxlength="160" autocomplete="off" value="${esc(this.drafts.get('response-'+item.id)?.response||'')}"><footer class="question-foot">${btn('practice-check','Check label','primary','arrow',this.busy?'disabled':'')}</footer>`:btn('practice-image','Retry diagram','secondary','flip')}</section>`;
+    }else if(lessonNames[session.method]){
+      inner=this.lesson.render(eligible,done,total);
     }else{
       const choices=item.presentation==='choice'?answerChoices(card,st.cards,item.id):[];
       const flash=item.presentation==='flashcard',response=this.drafts.get('response-'+item.id)?.response||'';
@@ -75,10 +94,11 @@ export class DeskPractice{
       inner=`<section class="question-panel"><header class="progress-head"><span>${flash?'Card':'Question'} ${done+1} of ${total}</span><span>${flash?'Active recall':choices.length?'Multiple choice':'Written response'}</span></header>${bar(done,total)}${answer}</section>`;
     if(this.jobId){const job=this.jobId;this.jobId=null;void this.run('smart_import_question_seen',{p_job:job,p_session:session.id}).catch(()=>{});}
     }
-    return `<div class="practice-wrap"><div class="focus-top">${back}${tag(course?.name||'Study')}</div><header class="practice-title"><div><p class="eyebrow">Practice session</p><h1>${esc(session.method.startsWith('quiz')?'Quiz':methodNames[session.method])}</h1></div></header>${inner}<div class="save-note" role="status">${esc(this.problem||(this.busy?'Saving…':done+' '+(done===1?'answer':'answers')+' saved'))}</div>${this.pending&&!this.busy?btn('practice-retry','Retry save','secondary','flip'):''}</div>`;
+    return `<div class="practice-wrap"><div class="focus-top">${back}${tag(course?.name||'Study')}</div><header class="practice-title"><div><p class="eyebrow">Practice session</p><h1>${esc(session.method.startsWith('quiz')?'Quiz':lessonNames[session.method]||methodNames[session.method])}</h1></div></header>${inner}<div class="save-note" role="status">${esc(this.problem||(this.busy?'Saving…':done+' '+(done===1?'answer':'answers')+' saved'))}</div>${this.pending&&!this.busy?btn('practice-retry','Retry save','secondary','flip'):''}</div>`;
   }
   async action(action,d){
     if(!this.active()||this.busy)return;
+    if(action==='practice-image'){await this.loadImage();if(this.image)this.problem='';this.draw();return;}
     if(action==='practice-retry'){if(this.pending)await this.save();return;}
     if(this.pending)return;
     if(action==='practice-correct'&&this.feedback){
@@ -87,6 +107,7 @@ export class DeskPractice{
     }
     if(action==='practice-next'){this.feedback=null;this.started=performance.now();this.draw();return;}
     const item=this.item,card=this.card;if(!item||!card)return;
+    if(action.startsWith('practice-lesson-'))return this.lesson.action(action.slice('practice-lesson-'.length),d);
     if(action==='practice-flip'){this.flipped=!this.flipped;this.draw();return;}
     if(action==='practice-choice'){this.choice=Number(d.index);this.draw();return;}
     if(action!=='practice-check'&&action!=='practice-rate')return;
@@ -95,7 +116,7 @@ export class DeskPractice{
     const response=flash?null:choices.length?choices[this.choice]:this.drafts.get('response-'+item.id)?.response?.trim();
     if(!flash&&!response){this.problem='Enter your answer first.';this.draw();return;}
     let advice=this.advice,rating=d.rating;
-    if(!flash&&!choices.length&&!advice&&this.optIn&&checkStudyItem(card,item,this.session.session,response)!=='knew'){
+    if(!flash&&!choices.length&&item.presentation!=='label'&&!advice&&this.optIn&&checkStudyItem(card,item,this.session.session,response)!=='knew'){
       this.busy=true;this.problem='Checking the meaning against your study material…';this.draw();
       try{
         const {data,error}=await this.store.portal.client.functions.invoke('smart-import',{body:{action:'grade_written',student:this.store.student.id,item:item.id,version:card.row_version,response,deidentified:true},signal:AbortSignal.timeout(50000)});
@@ -111,7 +132,7 @@ export class DeskPractice{
     const session=this.session.session;
     this.pending={rpc:advice?'confirm_written_feedback':flash?'submit_study_attempt':'submit_typed_study_attempt',
       args:{...(advice?{p_job:advice.id,p_rating:rating}:{p_session_id:session.id,p_item_id:item.id,...(flash?{p_rating:rating}:{})}),p_response:response,p_elapsed_ms:Math.min(300000,Math.max(0,Math.round(performance.now()-this.started))),p_expected_version:card.row_version,p_request_key:crypto.randomUUID()},
-      id:item.id,question:card.prompt||card.term,answer:card.answer,advice:advice?.advice,flash};
+      id:item.id,question:item.presentation==='label'?'Location '+item.position:card.prompt||card.term,answer:item.presentation==='label'?card.term:card.answer,advice:advice?.advice,flash};
     await this.save();
   }
   async save(){

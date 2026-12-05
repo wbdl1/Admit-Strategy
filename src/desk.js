@@ -7,6 +7,7 @@ import {showEditor} from './desk-editor.js';
 import {renderArt} from '../preview/illustrations.js';
 import {btn,empty,esc,icon} from '../preview/ui.js';
 import {materialTypes} from './material-picker.js';
+import {reviewView} from './desk-review.js';
 import {DeskPractice} from './desk-practice.js';
 import {assessmentSuggestion,calendarOptions,confirmAssessment} from './desk-assessment-setup.js';
 import {qatarDay,setupContext,todayView} from './desk-today.js';
@@ -14,9 +15,11 @@ import {normalizeRecord} from './portal-data.js';
 import {clearOtherStudyDrafts} from './study-session-draft.js';
 
 const config=window.ADMIT_CONFIG;
-const client=config.backend==='supabase'?createClient(config.supabaseUrl,config.publishableKey,{global:{fetch:boundedFetch()},auth:{flowType:'pkce'}}):null;
+const ordinaryFetch=boundedFetch(),aiFetch=boundedFetch(fetch,55000);
+const deskFetch=(input,options)=>new URL(typeof input==='string'?input:input.url||input.href,location.origin).pathname==='/functions/v1/smart-import'?aiFetch(input,options):ordinaryFetch(input,options);
+const client=config.backend==='supabase'?createClient(config.supabaseUrl,config.publishableKey,{global:{fetch:deskFetch},auth:{flowType:'pkce'}}):null;
 const main=document.querySelector('main'),dialog=document.querySelector('dialog');
-const routes=[['today','Today','today'],['classes','Classes','book'],['assessments','Assessments','calendar'],['materials','Materials','folder']];
+const routes=[['today','Today','today'],['classes','Classes','book'],['assessments','Assessments','calendar'],['materials','Materials','folder'],['weak','Weak points','weak'],['boxes','Review boxes','boxes']];
 const portalHref='portal.html?desk=1';
 let actor=null,identity=null,store=null,uploads=null,authVersion=0,renderVersion=0,context={},selectedUnit='',lastRoute='',timer,themeVersion=0;
 let practice,smart,basic,setupLoad,accessLoad,overviewLoad,flow={goal:'',notes:''};
@@ -28,7 +31,7 @@ function toast(text){
 function closeDialog(){dialog.oncancel=null;if(dialog.open)dialog.close();dialog.replaceChildren();}
 function clearWorkspace(){
   ++authVersion;++renderVersion;++themeVersion;
-  smart?.dispose();basic?.dispose();smart=basic=practice=setupLoad=accessLoad=overviewLoad=null;flow={goal:'',notes:''};
+  practice?.dispose();smart?.dispose();basic?.dispose();smart=basic=practice=setupLoad=accessLoad=overviewLoad=null;flow={goal:'',notes:''};
   if(uploads)for(const job of uploads.jobs.values())uploads.pause(job.id);
   store=null;uploads=null;actor=null;identity=null;context={};selectedUnit='';lastRoute='';
   document.body.classList.remove('drawer-open','focused');closeDialog();
@@ -78,6 +81,7 @@ if(client){
     if(['INITIAL_SESSION','SIGNED_IN','USER_UPDATED','TOKEN_REFRESHED'].includes(event))setTimeout(()=>openSession(session),0);
   });
 }else gate('Study desk unavailable','Open your account to continue.','Open portal','portal.html');
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&practice?.lesson.focused){practice.lesson.focused=false;document.body.classList.remove('desk-classroom-full');renderPractice();}});
 window.addEventListener('pagehide',clearWorkspace);
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 function shell(section){
@@ -100,7 +104,7 @@ function overview(active){
 }
 function renderPractice(){
   if(!practice||practice.session?.session?.id!==location.hash.split('/')[1])return;
-  main.innerHTML=practice.render(context.classes||[],context.eligible);
+  main.innerHTML=practice.render(context.classes||[],context.eligible);renderArt(main);
 }
 async function startPractice(request){
   const active=store;
@@ -195,7 +199,7 @@ async function render(){
   document.body.classList.toggle('focused',view==='practice');
   if(changed){context={};selectedUnit=unitId||'';main.innerHTML='<div class="pending" role="status"><span class="spinner"></span>Opening your workspace…</div>';window.scrollTo(0,0);}
   try{
-    const [classes,allExams]=await Promise.all([active.rows('classes'),section==='materials'?[]:active.rows('assessments')]);
+    const [classes,allExams]=await Promise.all([active.rows('classes'),['materials','weak','boxes'].includes(section)?[]:active.rows('assessments')]);
     if(version!==renderVersion||!active.active())return;
     const activeClasses=new Set(classes.map(c=>c.id));
     const exams=allExams.filter(e=>activeClasses.has(e.class_id)).sort((a,b)=>a.due_date.localeCompare(b.due_date)||a.name.localeCompare(b.name));
@@ -209,17 +213,20 @@ async function render(){
       const [,a]=await Promise.all([practice.open(id),access(active)]);
       if(!active.active()||version!==renderVersion)return;
       ctx.eligible=ctx.write&&a.enabled&&a.tester;
+      await practice.loadImage();if(!active.active()||version!==renderVersion)return;
       content=practice.render(classes,ctx.eligible);
     }else if(view==='class'||view==='assessment'){
       const exam=view==='assessment'?exams.find(e=>e.id===id):null,course=classes.find(c=>c.id===(view==='assessment'?exam?.class_id:id));
       if(!course)content=empty('Item unavailable','It may have been archived or moved.',`<a class="textlink" href="#${section}">Back to ${section}</a>`);
       else{
-        const [units,cards,materials,links]=await Promise.all([active.rows('study_units',course.id),active.rows('review_cards',course.id),active.rows('study_materials',course.id),exam?active.rows('study_unit_assessments',course.id):[]]);
-        Object.assign(ctx,{course,exam,units,cards,materials,links,unitId:selectedUnit});
+        const [units,cards,materials,links,a,diagrams]=await Promise.all([active.rows('study_units',course.id),active.rows('review_cards',course.id),active.rows('study_materials',course.id),exam?active.rows('study_unit_assessments',course.id):[],access(active),active.rows('study_diagrams',course.id)]);
+        Object.assign(ctx,{course,exam,units,cards,materials,links,diagrams,eligible:ctx.write&&a.tester&&a.enabled,unitId:selectedUnit});
         const visible=exam?units.filter(u=>links.some(l=>l.unit_id===u.id&&l.assessment_id===exam.id)):units;
         ctx.unit=visible.find(u=>u.id===selectedUnit)||(selectedUnit==='unfiled'&&cards.some(c=>!c.unit_id)?null:visible[0]);
         content=classView(ctx);
       }
+    }else if(view==='weak'||view==='boxes'){
+      ctx.cards=await active.rows('review_cards');content=reviewView(view,ctx.cards,classes,id,ctx.write);
     }else if(section==='materials'){ctx.materials=await active.rows('study_materials');content=materialsView(ctx);}
     else if(section==='assessments')content=examsView(ctx);
     else{ctx.units=await active.rows('study_units');content=classesView(ctx);}
@@ -341,6 +348,9 @@ document.addEventListener('click',async event=>{
     if(d.do==='resume-import'){
       const s=await importService(active);await s.launch({});if(active.active()&&!s.busy)await s.act('resume');
     }
+    if(d.do==='review-box')location.hash='boxes/'+Number(d.box);
+    if(d.do==='review-concept'){const card=context.cards.find(c=>c.id===d.id);if(card)await startPractice({classId:card.class_id,unitId:card.unit_id,method:'learn',cards:[card.id]});}
+    if(d.do==='start-model')await startPractice({classId:context.course.id,method:'diagram',diagramId:d.id});
     if(d.do==='start-unit')await startPractice({classId:context.course.id,unitId:context.unit?.id,assessmentId:context.exam?.id,method:d.method||'learn',cards:context.unit?null:context.cards.filter(c=>!c.unit_id).slice(0,100).map(c=>c.id)});
     if(d.do==='recommended'){
       const g=context.overview.groups.find(g=>g.class_id===d.cid&&String(g.unit_id||'')===d.uid&&String(g.assessment_id||'')===d.exam);
@@ -409,7 +419,10 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   if(e.target.matches('[data-setup-file]')){const file=e.target.files[0];e.target.value='';submitSource(file).catch(err=>toast(err.message));}
+  if(e.target.matches('[data-lesson-audio]')&&context.eligible&&e.target.files[0])practice?.lesson.choose(e.target.files[0]);
   if(e.target.matches('[data-meaning]')&&practice)practice.optIn=e.target.checked;
 });
-window.addEventListener('hashchange',()=>{closeDialog();render();});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&practice?.lesson.focused){practice.lesson.focused=false;document.body.classList.remove('desk-classroom-full');renderPractice();}});
+window.addEventListener('pagehide',()=>practice?.lesson.leave());
+window.addEventListener('hashchange',()=>{practice?.lesson.leave();closeDialog();render();});
 window.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('drawer-open');});

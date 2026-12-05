@@ -5,7 +5,8 @@ const columns={
   assessments:'id,class_id,name,kind,due_date,status,classification_status,topics,row_version,archived_at',
   study_units:'id,class_id,name,row_version,archived_at',
   study_materials:'id,class_id,title,external_url,file_id,file_type,notes,row_version,archived_at',
-  review_cards:'id,class_id,unit_id,term,prompt,answer,row_version,archived_at',
+  study_diagrams:'id,class_id,unit_id,title',
+  review_cards:'id,class_id,unit_id,term,prompt,answer,box,last_rating,next_review,row_version,archived_at',
   study_unit_assessments:'id,unit_id,assessment_id,study_units!inner(class_id)'
 };
 
