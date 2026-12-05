@@ -29,7 +29,7 @@ async function load(){
     }
     const {data:{user}}=await client.auth.getUser();
     if(ongoing!==version)return;
-    if(!user){target.innerHTML='Sign in with the account associated with your invitation, then return here. <a href="portal.html">Open account</a>';return;}
+    if(!user){target.innerHTML='Sign in with the account associated with your invitation, then return here. <a href="portal.html?account=1">Open account</a>';return;}
     const {data,error}=await client.rpc('family_ai_choices');
     if(error)throw Error();
     if(ongoing===version)renderChoices(data);

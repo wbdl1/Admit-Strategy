@@ -8,6 +8,9 @@ export function marketingAuthCallbackUrl(href){
     const value=source.searchParams.get(key);
     if(value!==null)target.searchParams.set(key,value);
   }
+  for(const intent of ["classic","account","pack"]){
+    if(source.searchParams.get(intent)==="1")target.searchParams.set(intent,"1");
+  }
   for(const key of ["error","error_code"]){
     if(!target.searchParams.has(key)&&fragment.has(key))target.searchParams.set(key,fragment.get(key));
   }

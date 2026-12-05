@@ -11,7 +11,7 @@ export class DeskLesson{
   }
   render(eligible,done,total){
     const p=this.practice,teach=p.session.session.method==='feynman',item=p.item;
-    if(!eligible)return '<section class="question-panel"><h2>AI practice is unavailable</h2><p>Your saved session is available in the full portal.</p><a href="portal.html" class="button secondary">Open Study</a></section>';
+    if(!eligible)return '<section class="question-panel"><h2>AI practice is unavailable</h2><p>Your saved session is available in the classic portal.</p><a href="portal.html?classic=1" class="button secondary">Open classic portal</a></section>';
     const turn=this.turn(),next=turn?.advice,answer=p.drafts.get('response-'+item.id)?.response||'';
     const locked=p.busy||!!p.pending||!!this.working;
     const field='<label class="field-label" for="desk-answer">'+(next?'Your reply':teach?'Your explanation':'What do you remember?')+'</label><textarea id="desk-answer" rows="3" maxlength="3200" '+(locked||p.advice?'readonly':'')+'>'+esc(answer)+'</textarea>';

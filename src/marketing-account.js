@@ -7,7 +7,7 @@ export async function updateAccountHeader(){
     const login=document.querySelector(".account-link"),start=document.querySelector(".nav-cta");
     if(login)login.textContent=user?"My workspace":"Log in";
     if(start)start.hidden=false;
-    document.querySelectorAll("[data-open-admit]").forEach(link=>link.href=user?"portal.html":"try.html");
+    document.querySelectorAll("[data-open-admit]").forEach(link=>link.href=user?"desk.html":"try.html");
   };
   const {data}=await client.auth.getUser();update(data.user);
   client.auth.onAuthStateChange((_event,session)=>update(session?.user));

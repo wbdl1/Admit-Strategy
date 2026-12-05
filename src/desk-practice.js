@@ -70,7 +70,7 @@ export class DeskPractice{
     const st=this.session;if(!st)return '';
     const session=st.session,course=classes.find(c=>c.id===session.class_id);
     const back=route('class/'+session.class_id,'Class notebook','left');
-    if(!supported.has(session.method))return empty('Continue this session in the full portal','Your saved session is available in Study.',`<a class="button secondary" href="portal.html">Full portal</a>`);
+    if(!supported.has(session.method))return empty('Continue this session in the classic portal','Your saved session is available in Study.',`<a class="button secondary" href="portal.html?classic=1">Classic portal</a>`);
     const f=this.feedback,item=this.item,card=this.card,done=st.items.filter(i=>i.answered_at).length,total=st.items.filter(i=>!i.skipped_at).length;
     const disabled=this.busy||this.pending?'disabled':'';
     const meaningToggle=eligible?`<label class="desk-consent"><input type="checkbox" data-meaning ${this.optIn?'checked':''} ${disabled}> Use AI feedback for de-identified answers in this session</label>`:'';

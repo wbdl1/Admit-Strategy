@@ -9,5 +9,5 @@ test('guest Learn repeats a missed concept once and different guests share no pr
 });
 test('guest study has no backend data access or account storage',()=>{
  for(const name of ['guest.js','guest-study.js']){const source=readFileSync(new URL('../src/'+name,import.meta.url),'utf8');assert.doesNotMatch(source,/\.(rpc|from)\(|localStorage|sessionStorage|fetch\(/);}
- const entry=readFileSync(new URL('../src/guest-entry.js',import.meta.url),'utf8');assert.doesNotMatch(entry,/\.(rpc|from)\(/);assert.match(entry,/getSession\(/);assert.match(entry,/portal\.html/);
+ const entry=readFileSync(new URL('../src/guest-entry.js',import.meta.url),'utf8');assert.doesNotMatch(entry,/\.(rpc|from)\(/);assert.match(entry,/getSession\(/);assert.match(entry,/desk\.html/);
 });

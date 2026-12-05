@@ -56,21 +56,27 @@ test('a new Auth identity suspends private views before asynchronous verificatio
   await new Promise(resolve=>setTimeout(resolve,5));assert.equal(verified,2);
 });
 
-test('a personal workspace does not hide guardian invitations or approved family access',async()=>{
+test('ordinary sign-in opens the personal desk, with invitations and delegated workspaces accessible through Account',async t=>{
+  const previous=globalThis.location; t.after(()=>{if(previous)globalThis.location=previous;else delete globalThis.location;});
   const own={id:'own-workspace',profile_id:'profile'},child={id:'child-workspace',profile_id:'child-profile'};
   for(const scenario of [
-    {students:[own],requests:[{request_id:'pending'}],expected:'family'},
-    {students:[own,child],requests:[],expected:'family'},
+    {students:[own],requests:[{request_id:'pending'}],expected:'own'},
+    {search:'?account=1',students:[own],requests:[{request_id:'pending'}],expected:'family'},
+    {students:[child],requests:[],expected:'family'},
+    {students:[],requests:[{request_id:'pending'}],expected:'family'},
+    {students:[own,child],requests:[],expected:'own'},
+    {search:'?account=1',students:[own,child],requests:[],expected:'family'},
     {students:[own],requests:[],expected:'own'},
     {students:[],requests:[],expected:'onboarding'}
   ]){
+    globalThis.location={href:'https://example.invalid/portal.html'+(scenario.search||'')};
     let route;
-    const query={select(){return this;},eq(){return this;},is(){return this;},limit(){return this;}};
+    const query={maybeSingle(){this.one=true;return this;},select(){return this;},eq(){return this;},is(){return this;},limit(){return this;}};
     const account={client:{auth:{getUser:async()=>({data:{user:{id:'actor'}}})},from:table=>({...query,table})},
       show:()=>{},portal:{rpc:async name=>{
         if(name==='bootstrap_account')return {profile_id:'profile'};
         assert.equal(name,'guardian_requests');return scenario.requests;
-      },result:async q=>q.table==='profile_roles'?[{roles:{code:'student'}}]:scenario.students},
+      },result:async q=>q.table==='profile_roles'?[{roles:{code:'student'}}]:q.one?scenario.students.find(s=>s.profile_id==='profile'):scenario.students},
       openStudent:async s=>{assert.equal(s.id,own.id);route='own';},
       guardianHome:(students,requests)=>{assert.equal(students,scenario.students);assert.equal(requests,scenario.requests);route='family';},
       onboarding:()=>{route='onboarding';}
@@ -144,11 +150,11 @@ test('a verified callback with a pending legacy claim enters normal onboarding o
     for(const existing of [false,true]){
       let route,message='',bootstrapCalls=0;
       const own={id:'canonical-student',profile_id:'canonical-profile',status:'pending_guardian'};
-      const query={select(){return this;},eq(){return this;},is(){return this;},limit(){return this;}};
+      const query={maybeSingle(){this.one=true;return this;},select(){return this;},eq(){return this;},is(){return this;},limit(){return this;}};
       const account=Object.assign(Object.create(AccountExperience.prototype),{
         client:{auth:{initialize:async()=>({error:null}),getUser:async()=>({data:{user:{id:'verified-claimant',email:'fixture@example.invalid'}}})},from:table=>({...query,table})},
         portal:{rpc:async name=>{if(name==='bootstrap_account'){bootstrapCalls++;return {state:'ready',profile_id:'canonical-profile',legacy_review_pending:true};}assert.equal(name,'guardian_requests');return [];},
-          result:async q=>q.table==='profile_roles'?[]:existing?[own]:[]},
+          result:async q=>q.table==='profile_roles'?[]:q.one?(existing?own:null):(existing?[own]:[])},
         show(){},message:text=>message=text,onboarding(){route='onboarding';},openStudent:async student=>{assert.equal(student,own);route='workspace';}
       });
       await account.start();
@@ -197,7 +203,7 @@ test('Google session recovery leaves the draft tab intact and offers a separate 
 test('workspace edit controls follow backend permission instead of guardian status or broad role names',async()=>{
  const saved={document:globalThis.document,location:globalThis.location};
  try{
-  globalThis.document={createElement:()=>({append(){}})};globalThis.location={href:'http://127.0.0.1:4173/portal.html'};
+  globalThis.document={createElement:()=>({append(){}})};globalThis.location={href:'http://127.0.0.1:4173/portal.html?classic=1'};
   for(const scenario of [
    {own:true,roles:['student'],status:'pending_guardian',response:{data:{can_edit:true}},expected:true},
    {own:true,roles:['student'],status:'active',response:{data:{can_edit:false}},expected:false},

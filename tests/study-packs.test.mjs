@@ -10,7 +10,7 @@ test('pack codes stay in fragments and survive same-browser sign-in without reta
  const saved=new Map(),old={location:globalThis.location,history:globalThis.history,sessionStorage:globalThis.sessionStorage};
  const code='b'.repeat(64);let replacement;
  globalThis.location=new URL('https://admitstrategy.com/portal.html?code=oauth#pack='+code);globalThis.history={state:null,replaceState:(_s,_t,url)=>replacement=String(url)};globalThis.sessionStorage={setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k),removeItem:k=>saved.delete(k)};
- try{capturePendingPack();assert.equal(takePendingPack(),code);assert.equal(replacement,'https://admitstrategy.com/portal.html?code=oauth');assert.equal(packCode('https://admitstrategy.com/pack#pack='+code),code);assert.equal(packCode('https://other.invalid/pack#pack='+code),null);assert.equal(packCode(code.slice(1)),null);}
+ try{capturePendingPack();globalThis.location=new URL(replacement);assert.equal(takePendingPack(),code);assert.equal(replacement,'https://admitstrategy.com/portal.html?code=oauth&pack=1');globalThis.location.search='';assert.equal(takePendingPack(),null);assert.equal(packCode('https://admitstrategy.com/pack#pack='+code),code);assert.equal(packCode('https://other.invalid/pack#pack='+code),null);assert.equal(packCode(code.slice(1)),null);}
  finally{Object.assign(globalThis,old);}
 });
 test('retrying publication retains the exact request key and does not report success before images finish',async()=>{

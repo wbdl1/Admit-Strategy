@@ -1,3 +1,4 @@
+import {rememberDeskRoute} from './desk-entry.js';
 import {requestStudyPlan} from './desk-plan.js';
 import {createClient} from '@supabase/supabase-js';
 import {boundedFetch} from './network.js';
@@ -20,7 +21,7 @@ const deskFetch=(input,options)=>new URL(typeof input==='string'?input:input.url
 const client=config.backend==='supabase'?createClient(config.supabaseUrl,config.publishableKey,{global:{fetch:deskFetch},auth:{flowType:'pkce'}}):null;
 const main=document.querySelector('main'),dialog=document.querySelector('dialog');
 const routes=[['today','Today','today'],['classes','Classes','book'],['assessments','Assessments','calendar'],['materials','Materials','folder'],['weak','Weak points','weak'],['boxes','Review boxes','boxes']];
-const portalHref='portal.html?desk=1';
+const portalHref='portal.html';
 let actor=null,identity=null,store=null,uploads=null,authVersion=0,renderVersion=0,context={},selectedUnit='',lastRoute='',timer,themeVersion=0;
 let practice,smart,basic,setupLoad,accessLoad,overviewLoad,flow={goal:'',notes:''};
 const theme=window.AdmitAppearance;
@@ -43,7 +44,7 @@ function gate(heading,body,action='Open account',href=portalHref){
   document.body.classList.add('desk-gated');
 }
 function locked(){
-  clearWorkspace();theme.set('system');gate('Your study desk','Sign in to open your classes and schoolwork.','Sign in');
+  rememberDeskRoute(location.hash);clearWorkspace();theme.set('system');gate('Your study desk','Sign in to open your classes and schoolwork.','Sign in');
 }
 async function openSession(session){
   if(!session?.user){locked();return;}
@@ -58,7 +59,7 @@ async function openSession(session){
     const result=await client.from('students').select('id,profile_id,profiles!inner(display_name,auth_user_id)').eq('profiles.auth_user_id',user.id).is('archived_at',null).maybeSingle();
     if(version!==authVersion)return;
     if(result.error)throw Error('Your workspace could not be loaded.');
-    if(!result.data){clearWorkspace();gate('Your study desk','Open your account to finish setup or choose a family workspace.','Open account','portal.html');return;}
+    if(!result.data){clearWorkspace();location.replace('portal.html?account=1');return;}
     const student=result.data;
     const access=await client.rpc('workspace_access',{p_student_id:student.id});
     if(version!==authVersion)return;
@@ -69,6 +70,7 @@ async function openSession(session){
       if(location.hash.startsWith('#practice/')&&opened.active())renderPractice();
     });
     document.body.classList.remove('desk-gated');await render();
+    if(opened.active())client.rpc('record_workspace_event',{p_student_id:student.id,p_event:'portal_activated',p_request_key:crypto.randomUUID()}).then(()=>{},()=>{});
   }catch{
     if(version!==authVersion)return;
     clearWorkspace();gate('Connection interrupted','Reconnect to load your workspace.','Retry','desk.html');
@@ -76,18 +78,22 @@ async function openSession(session){
 }
 if(client){
   client.auth.onAuthStateChange((event,session)=>{
-    if(!session||event==='SIGNED_OUT'){clearOtherStudyDrafts(null);locked();return;}
+    if(!session||event==='SIGNED_OUT'){
+      clearOtherStudyDrafts(null);locked();
+      rememberDeskRoute(event==='SIGNED_OUT'?'':location.hash);
+      location.replace(portalHref);return;
+    }
     if(actor&&session.user.id!==actor)clearWorkspace();
     if(['INITIAL_SESSION','SIGNED_IN','USER_UPDATED','TOKEN_REFRESHED'].includes(event))setTimeout(()=>openSession(session),0);
   });
-}else gate('Study desk unavailable','Open your account to continue.','Open portal','portal.html');
+}else gate('Study desk unavailable','Open your account to continue.','Open classic portal','portal.html?classic=1');
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&practice?.lesson.focused){practice.lesson.focused=false;document.body.classList.remove('desk-classroom-full');renderPractice();}});
 window.addEventListener('pagehide',clearWorkspace);
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 function shell(section){
   const nav=([id,label,g])=>`<a href="#${id}" class="nav-link${section===id?' active':''}" ${section===id?'aria-current="page"':''}>${icon(g,19)}<span>${label}</span></a>`;
   const links=routes.map(nav).join('');
-  document.querySelector('#sidebar').innerHTML=`<a class="brand" href="#classes"><span class="brandmark"><i></i><i></i><i></i></span><span>Admit Strategy</span></a><button class="drawer-close" data-do="drawer" aria-label="Close menu">${icon('close')}</button><nav aria-label="Workspace"><div class="nav-group"><span>Workspace</span>${links}</div></nav><div class="sidebar-foot"><a class="nav-link" href="portal.html">${icon('today',18)} Full portal</a><div class="profile"><span class="avatar">${esc(Array.from(identity||'S')[0])}</span><span><b>${esc(identity||'Student')}</b><small>Student workspace</small></span></div></div>`;
+  document.querySelector('#sidebar').innerHTML=`<a class="brand" href="#today"><span class="brandmark"><i></i><i></i><i></i></span><span>Admit Strategy</span></a><button class="drawer-close" data-do="drawer" aria-label="Close menu">${icon('close')}</button><nav aria-label="Workspace"><div class="nav-group"><span>Workspace</span>${links}</div></nav><div class="sidebar-foot"><button class="nav-link" data-do="account">${icon('today',18)} Account</button><div class="profile"><span class="avatar">${esc(Array.from(identity||'S')[0])}</span><span><b>${esc(identity||'Student')}</b><small>Student workspace</small></span></div></div>`;
   document.querySelector('#topbar').innerHTML=`<div class="crumb"><button class="mobile-menu" data-do="drawer" aria-label="Open navigation">${icon('menu')}</button>${icon('book',16)}<span class="crumb-workspace">Workspace</span><span class="crumb-brand">Admit Strategy</span><i>/</i><strong>${routes.find(r=>r[0]===section)?.[1]||'Classes'}</strong></div><button class="icon-button" data-do="theme" aria-label="Appearance">${icon(document.documentElement.dataset.theme==='dark'?'moon':'sun',17)}</button>`;
   document.querySelector('#mobile-nav').innerHTML=routes.slice(0,3).map(nav).join('')+`<button class="nav-link" data-do="drawer">${icon('menu',19)}<span>More</span></button>`;
 }
@@ -300,6 +306,15 @@ document.addEventListener('click',async event=>{
     if(d.do==='drawer')document.body.classList.toggle('drawer-open');
     if(d.do==='retry')await render();
     if(d.do==='unit')location.hash=location.hash.split('/').slice(0,2).join('/')+'/'+d.id;
+    if(d.do==='account'){
+      dialog.innerHTML=`<div class="section-line"><h2>Account</h2>${btn('close','Close','link')}</div><div class="actions"><a class="button secondary" href="portal.html?account=1">Family workspaces</a><a class="button secondary" href="portal.html?classic=1">Classic portal</a>${btn('sign-out','Sign out','link')}</div><p role="status"></p>`;
+      dialog.showModal();
+    }
+    if(d.do==='sign-out'){
+      el.disabled=true;
+      try{const {error}=await client.auth.signOut();if(error)throw error;}
+      catch{if(active.active()){dialog.querySelector('[role=status]').textContent='Sign-out could not finish. Try again.';el.disabled=false;}}
+    }
     if(d.do==='theme')appearance();
     if(d.do==='close')dialog.close();
     if(d.do==='edit')edit(d.table,d.id);

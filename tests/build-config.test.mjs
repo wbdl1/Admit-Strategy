@@ -29,13 +29,13 @@ test("build configuration rejects credential-bearing keys and URLs without print
 
 test("static hosting preserves private portal caching rules and real not-found behavior", () => {
   const headers=readFileSync(new URL("../_headers",import.meta.url),"utf8");
-  for(const path of ["/portal","/portal.html"]) {
+  for(const path of ["/portal","/portal.html","/desk","/desk.html"]) {
     const rule=headers.split("\n\n").flatMap(block=>block.split(/\n(?=\/)/)).find(block=>block.startsWith(path+"\n"));
     assert.match(rule || "", /Cache-Control: no-store/);
     assert.match(rule || "", /X-Robots-Tag: noindex/);
   }
   assert.match(headers,/Referrer-Policy: no-referrer/);
   const fallback=readFileSync(new URL("../404.html",import.meta.url),"utf8");
-  assert.match(fallback,/href="\/portal.html"/);
+  assert.match(fallback,/href="\/desk.html"/);
   assert.doesNotMatch(fallback,/<script/i);
 });

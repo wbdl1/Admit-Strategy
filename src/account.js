@@ -4,6 +4,7 @@ import {createClient} from "@supabase/supabase-js";
 import {PortalData} from "./portal-data.js";
 import {boundedFetch} from "./network.js";
 import {readDiagnosisDraft,clearDiagnosisDraft,diagnosisRequest} from "./diagnosis.js";
+import {accountIntent,takeDeskDestination} from './desk-entry.js';
 import {takePendingPack} from './pack-intent.js';
 
 const safe=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -84,7 +85,15 @@ export class AccountExperience {
       this.message("Check your email for the sign-in link. You can keep this page open.");
     });};
   }
-  redirectUrl(){const next=new URL("portal.html",location.href);if(this.diagnosis)next.searchParams.set("diagnosis",this.diagnosis.id);else if(new URL(location.href).searchParams.get("book")==="1")next.searchParams.set("book","1");const pack=takePendingPack();if(pack)next.hash='pack='+pack;return next.href;}
+  redirectUrl(){
+    const current=new URL(location.href),next=new URL("portal.html",current);
+    if(this.diagnosis)next.searchParams.set("diagnosis",this.diagnosis.id);
+    for(const intent of ["book","classic","account"]){
+      if(current.searchParams.get(intent)==="1")next.searchParams.set(intent,"1");
+    }
+    const pack=takePendingPack();if(pack){next.searchParams.set('pack','1');next.hash='pack='+pack;}
+    return next.href;
+  }
   suspendSession(){
     if(this.user&&!this.suspendedView&&(!this.root.hidden||(!this.gate.hidden&&this.coach?.content?.isConnected)))this.suspendedView={actorId:this.user.id,nodes:Array.from(this.gate.childNodes),gateHidden:this.gate.hidden,rootHidden:this.root.hidden,toolbarHidden:this.toolbar.hidden};
     this.user=null;
@@ -137,15 +146,19 @@ export class AccountExperience {
       if(requests.length){this.guardianHome([],requests);return;}
       await this.adminHome();return;
     }
+    const columns="id,profile_id,grade,summary,status,profiles!inner(display_name)";
+    const intent=accountIntent(location.href,takePendingPack());
+    if(intent!=="account"){
+      const own=await this.portal.result(this.client.from("students").select(columns).eq("profile_id",account.profile_id).is("archived_at",null).maybeSingle());
+      if(this.user?.id!==user.id)return;
+      if(own){await this.openStudent(own);return;}
+    }
     const [students,requests]=await Promise.all([
-      this.portal.result(this.client.from("students").select("id,profile_id,grade,summary,status,profiles!inner(display_name)").is("archived_at",null).limit(20)),
+      this.portal.result(this.client.from("students").select(columns).is("archived_at",null).limit(20)),
       this.portal.rpc("guardian_requests",{})
     ]);
-    const own=students.find(s=>s.profile_id===account.profile_id);
-    // An existing personal workspace must not hide a guardian invitation or
-    // another explicitly authorized family workspace.
-    if(requests.length||students.some(s=>s.profile_id!==account.profile_id)){this.guardianHome(students,requests);return;}
-    if(own){await this.openStudent(own);return;}
+    if(this.user?.id!==user.id)return;
+    if(students.length||requests.length){this.guardianHome(students,requests);return;}
     this.onboarding();
   }
   async finishDiagnosis(){
@@ -162,7 +175,7 @@ export class AccountExperience {
       this.diagnosis=null;this.diagnosisId=null;
       const clean=new URL(location.href);clean.searchParams.delete("diagnosis");clean.searchParams.delete("book");clean.searchParams.delete("code");history.replaceState(history.state,"",clean);
       this.show("<h1>Your diagnosis is saved</h1><p>"+safe(summary)+"</p><p>"+(result.reused?"Your existing workspace is ready.":"Your student workspace is ready.")+" Book your free first meeting to choose the next practical steps.</p>");
-      this.gate.append(action("Book your free first meeting",()=>this.booking()),action("Open your portal",()=>this.showWorkspace(),true));
+      this.gate.append(action("Book your free first meeting",()=>this.booking()),action("Open Study Desk",()=>location.assign("desk.html"),true));
       celebrate("diagnosis:"+requestId);
     }catch(error){
       this.show("<h1>Your diagnosis is kept</h1><p>We could not confirm that it was saved. Retry to check the same request safely.</p>");this.message(error.message,true);
@@ -183,7 +196,8 @@ export class AccountExperience {
       const signature=JSON.stringify(payload);if(this.onboardingSignature!==signature){this.onboardingSignature=signature;this.onboardingKey=crypto.randomUUID();}
       const result=await this.portal.rpc("complete_student_onboarding",{...payload,p_request_key:this.onboardingKey});
       const student=await this.portal.result(this.client.from("students").select("id,profile_id,grade,summary,status,profiles!inner(display_name)").eq("id",result.student_id).single());
-      await this.openStudent(student);try{sessionStorage.removeItem("admit-onboarding");}catch{}this.booking();
+      try{sessionStorage.removeItem("admit-onboarding");}catch{}
+      await this.openStudent(student);
     });};
     this.gate.append(action("Log out",()=>this.logout(),true));
   }
@@ -199,6 +213,9 @@ export class AccountExperience {
   }
   async openStudent(student){
     const generation=this.workspaceGeneration=(this.workspaceGeneration||0)+1,actor=this.user.id;
+    if(student.profile_id===this.account.profile_id&&!this.diagnosis&&accountIntent(location.href,takePendingPack())!=="classic"){
+      location.replace(takeDeskDestination());return;
+    }
     this.show("<h1>Opening Today…</h1><p>Loading your next assessment and actions.</p>");
     // A new adapter binds in-flight work to its original student. Sharing one
     // mutable adapter across coach/guardian workspaces can retarget a retry.
@@ -214,10 +231,9 @@ export class AccountExperience {
     this.toolbar.replaceChildren(action("Log out",()=>this.logout(),true));
     if(this.ownStudentId){
       const desk=document.createElement("a");desk.className="btn secondary";desk.href="desk.html";desk.textContent="Study desk";this.toolbar.prepend(desk);
-      if(new URL(location.href).searchParams.get("desk")==="1"){location.replace(desk.href);return;}
     }
     if(student.profile_id===this.account.profile_id||this.roles.some(r=>["coach","admin"].includes(r)))this.toolbar.prepend(action("Meetings",()=>this.booking()));
-    if(this.roles.includes("guardian"))this.toolbar.prepend(action("Family workspaces",()=>{this.loadedUser=null;this.refresh();},true));
+    if(this.roles.includes("guardian"))this.toolbar.prepend(action("Family workspaces",()=>location.assign("portal.html?account=1"),true));
     if(this.roles.some(r=>["coach","admin"].includes(r))){
       this.toolbar.prepend(action("Coach Admin",()=>this.adminHome(),true));
       this.toolbar.prepend(action("Coaching record",()=>this.coach?.studentHome(student),true));
