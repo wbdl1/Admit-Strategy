@@ -15,6 +15,7 @@ export async function recordingPayload(blob){
   for(const [at,n] of [[4,bytes.length-8],[16,16],[24,16000],[28,32000],[40,count*2]])view.setUint32(at,n,true);
   for(const [at,n] of [[20,1],[22,1],[32,2],[34,16]])view.setUint16(at,n,true);
   for(let i=0;i<count;i++)view.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,samples[i]))*(samples[i]<0?32768:32767)),true);
+  if(!samples.some(value=>Math.abs(value)>=1/32768))throw Error('This recording contains silence. Check the selected microphone and record again.');
   let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(raw);
 }

@@ -1,5 +1,7 @@
 import {art,attrs,btn,esc,icon} from '../preview/ui.js';
 
+import {checkAnswer} from './study-checking.js';
+
 const ratingFor={correct:'knew',partly_correct:'partly',incorrect:'missed'};
 export const lessonNames={feynman:'Teach It',blurting:'Guided Recall'};
 export class DeskLesson{
@@ -21,7 +23,7 @@ export class DeskLesson{
     const body=`<div class="section-line"><span class="eyebrow">${teach?'Virtual classroom':'Recall practice'}</span><span class="scope">${done+1} of ${total}</span></div><h2>${teach?(next?'A classmate has a question':'Teach the class'):esc(p.card.prompt||p.card.term)}</h2>
       ${next?`<div class="student-speech"><span class="avatar small">${icon('hand',16)}</span><div><strong>Classmate</strong><p>${esc(next.followup)}</p></div></div><p>${esc(next.feedback)}</p>`:teach?`<p>Explain in your own words · ${esc(p.card.prompt||p.card.term)}</p>`:''}${field}${controls}${clip}<p role="status">${esc(status)}</p>${voice}<small class="hint">Owner beta · Send only de-identified schoolwork and explanations to OpenAI.</small>`;
     if(!teach)return '<section class="question-panel">'+body+'</section>';
-    return `<section class="classroom" id="classroom-stage"><div class="scene"><div class="scene-caption">${icon('people',16)} Virtual classroom</div>${art('classroom','Classmates seated at their desks',attrs({raised:next?2:-1,topic:p.card.term}))}</div><div class="classroom-body">${btn('practice-lesson-full',this.focused?'Exit fullscreen':'Fullscreen','link','full')}${body}</div></section>`;
+    return `<section class="classroom" id="classroom-stage"><div class="scene"><div class="scene-caption">${icon('people',16)} Virtual classroom</div>${art('classroom','Classmates seated at their desks',attrs({raised:next?2:-1,topic:p.card.term.length<=24?p.card.term:'Teach the class'}))}</div><div class="classroom-body">${btn('practice-lesson-full',this.focused?'Exit fullscreen':'Fullscreen','link','full')}${body}</div></section>`;
   }
   turn(){const value=this.practice.drafts.get('lesson-'+this.practice.item?.id)?.turn;try{return JSON.parse(value||'null');}catch{return null;}}
   choose(blob){this.clip=blob;this.practice.draw();}
@@ -64,6 +66,11 @@ export class DeskLesson{
         const response=p.drafts.get('response-'+item.id)?.response?.trim();
         if(!response||new TextEncoder().encode(response).length>3200)throw Error('Enter a short explanation first (up to 3,200 bytes).');
         const turn=this.turn(),kind=p.session.session.method==='blurting'?'recall':turn?'reply':'teach';
+        const elapsed=Math.min(300000,Math.round(performance.now()-p.started));
+        if(kind==='recall'&&!p.advice&&checkAnswer({expected:card.answer,aliases:card.accepted_answers||[],response})==='knew'){
+          p.pending={rpc:'submit_exact_recall',args:{p_session_id:p.session.session.id,p_item_id:item.id,p_response:response,p_elapsed_ms:elapsed,p_expected_version:card.row_version,p_request_key:crypto.randomUUID()},id:item.id,question:card.prompt||card.term,answer:card.answer};
+          await p.save();return;
+        }
         this.working='Reading your explanation…';p.draw();
         const result=p.advice||await invoke(kind,{response,...(turn?{parent:turn.id}:{})});if(!result||!valid())return;
         if(kind==='teach'){
@@ -72,7 +79,7 @@ export class DeskLesson{
         }else{
           const rating=action==='rate'?d.rating:ratingFor[result.advice.verdict];
           if(!rating){p.advice=result;p.problem='The evidence is inconclusive. Choose how this answer should count.';return;}
-          p.pending={rpc:'confirm_written_feedback',args:{p_job:result.id,p_rating:rating,p_response:response,p_elapsed_ms:Math.min(300000,Math.round(performance.now()-p.started)),p_expected_version:card.row_version,p_request_key:crypto.randomUUID()},id:item.id,question:turn?.advice.followup||card.prompt||card.term,answer:card.answer,advice:result.advice};
+          p.pending={rpc:'confirm_written_feedback',args:{p_job:result.id,p_rating:rating,p_response:response,p_elapsed_ms:elapsed,p_expected_version:card.row_version,p_request_key:crypto.randomUUID()},id:item.id,question:turn?.advice.followup||card.prompt||card.term,answer:card.answer,advice:result.advice};
           this.working='';await p.save();
         }
       }

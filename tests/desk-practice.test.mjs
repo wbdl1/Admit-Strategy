@@ -68,3 +68,17 @@ test('uncertain Guided Recall feedback waits and reuses the original evaluation'
   assert.equal(calls.length,0);await p.action('practice-lesson-rate',{rating:'partly'});
   assert.equal(count,1);assert.equal(calls[0][1].p_rating,'partly');
 });
+test('exact Guided Recall is free and a diagram synonym can receive correctable meaning feedback',async()=>{
+  const {p,initial,store,calls}=fixture();
+  initial.session.method='blurting';p.adopt(initial);
+  p.input(p.card.answer);await p.action('practice-lesson-send',{});
+  assert.equal(calls[0][0],'submit_exact_recall');
+  initial.session.method='diagram';initial.items[0].presentation='label';initial.cards[0].term='Cell membrane';initial.cards[0].answer='The boundary around a cell.';
+  p.adopt(initial);p.optIn=true;p.image='blob:synthetic';
+  assert.match(p.render([],true),/data-meaning/);
+  p.input('cell membrane');await p.action('practice-check',{});assert.equal(calls[1][0],'submit_typed_study_attempt');
+  p.adopt(initial);p.optIn=true;let paid=0;
+  store.portal.client.functions.invoke=async()=>{paid++;return {data:{id:'label',status:'ready',advice:{verdict:'correct',feedback:'Both names identify the same structure.',evidence:'Cell membrane.'}}};};
+  p.input('plasma membrane');await p.action('practice-check',{});
+  assert.equal(calls[2][0],'confirm_written_feedback');assert.equal(p.feedback.answer,'Cell membrane');assert.equal(paid,1);
+});
