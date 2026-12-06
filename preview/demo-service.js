@@ -8,11 +8,7 @@ export const courses=[
   {id:'geo',name:'Geography',unit:'River landscapes',color:'clay',icon:'mountain',teacher:'Mr. Reyes',source:'River landscapes field notes.pdf'},
   {id:'spa',name:'Spanish',unit:'En el café',color:'iris',icon:'chat',teacher:'Sra. Vidal',source:'En el café vocabulary.docx'}
 ];
-export const modes=[
-  ['quiz','Quiz','Check what you know','checklist'],['learn','Learn','Practice your weak points','sprout'],
-  ['flash','Flashcards','Flip, recall and rate','cards'],['teach','Teach It','Explain it to a class','people'],
-  ['recall','Guided Recall','Rebuild from memory','pencil'],['models','Models','Explore a diagram','model']
-];
+export {modes} from './study-modes.js';
 const lessons={
  bio:[
   ['Osmosis','A red blood cell is placed in pure water. What happens to the cell?','It swells as water moves into it.',['It shrinks as water leaves it.','It stays the same size.','It pumps water out using ATP.'],'The cell has a higher solute concentration than the surrounding pure water. Water moves into the cell by osmosis.','water enters the cell','swells|expands|gets bigger|gains water|water (enters|flows in|moves in)','shrink|water (leaves|moves out)|pumps water'],

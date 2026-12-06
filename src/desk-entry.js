@@ -1,7 +1,7 @@
 // Keep private record identifiers in this tab while authentication is in progress.
 const key='admit-desk-return';
 const uuid='[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}';
-const route=new RegExp('^#(?:today|classes|assessments|materials|weak|boxes(?:/[1-5])?|class/'+uuid+'(?:/'+uuid+')?|(?:assessment|practice)/'+uuid+')$','i');
+const route=new RegExp('^#(?:today|classes|assessments|materials|study(?:/(?:quiz|learn|flash|recall|models)(?:/'+uuid+')?)?|teach(?:/'+uuid+')?|weak|boxes(?:/[1-5])?|class/'+uuid+'(?:/'+uuid+')?|(?:assessment|practice)/'+uuid+')$','i');
 
 export function rememberDeskRoute(hash){
   try{

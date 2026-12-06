@@ -1,3 +1,4 @@
+import {methods,studioView} from './desk-studio.js';
 import {rememberDeskRoute} from './desk-entry.js';
 import {requestStudyPlan} from './desk-plan.js';
 import {createClient} from '@supabase/supabase-js';
@@ -20,7 +21,7 @@ const ordinaryFetch=boundedFetch(),aiFetch=boundedFetch(fetch,55000);
 const deskFetch=(input,options)=>new URL(typeof input==='string'?input:input.url||input.href,location.origin).pathname==='/functions/v1/smart-import'?aiFetch(input,options):ordinaryFetch(input,options);
 const client=config.backend==='supabase'?createClient(config.supabaseUrl,config.publishableKey,{global:{fetch:deskFetch},auth:{flowType:'pkce'}}):null;
 const main=document.querySelector('main'),dialog=document.querySelector('dialog');
-const routes=[['today','Today','today'],['classes','Classes','book'],['assessments','Assessments','calendar'],['materials','Materials','folder'],['weak','Weak points','weak'],['boxes','Review boxes','boxes']];
+const routes=[['today','Today','today'],['classes','Classes','book'],['assessments','Assessments','calendar'],['materials','Materials','folder'],['study','Study studio','study'],['teach','Teach It','people'],['weak','Weak points','weak'],['boxes','Review boxes','boxes']];
 const portalHref='portal.html';
 let actor=null,identity=null,store=null,uploads=null,authVersion=0,renderVersion=0,context={},selectedUnit='',lastRoute='',timer,themeVersion=0;
 let practice,smart,basic,setupLoad,accessLoad,overviewLoad,flow={goal:'',notes:''};
@@ -92,10 +93,10 @@ window.addEventListener('pagehide',clearWorkspace);
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 function shell(section){
   const nav=([id,label,g])=>`<a href="#${id}" class="nav-link${section===id?' active':''}" ${section===id?'aria-current="page"':''}>${icon(g,19)}<span>${label}</span></a>`;
-  const links=routes.map(nav).join('');
-  document.querySelector('#sidebar').innerHTML=`<a class="brand" href="#today"><span class="brandmark"><i></i><i></i><i></i></span><span>Admit Strategy</span></a><button class="drawer-close" data-do="drawer" aria-label="Close menu">${icon('close')}</button><nav aria-label="Workspace"><div class="nav-group"><span>Workspace</span>${links}</div></nav><div class="sidebar-foot"><button class="nav-link" data-do="account">${icon('today',18)} Account</button><div class="profile"><span class="avatar">${esc(Array.from(identity||'S')[0])}</span><span><b>${esc(identity||'Student')}</b><small>Student workspace</small></span></div></div>`;
+  const links=routes.slice(0,4).map(nav).join('');
+  document.querySelector('#sidebar').innerHTML=`<a class="brand" href="#today"><span class="brandmark"><i></i><i></i><i></i></span><span>Admit Strategy</span></a><button class="drawer-close" data-do="drawer" aria-label="Close menu">${icon('close')}</button><nav aria-label="Workspace"><div class="nav-group"><span>Workspace</span>${links}</div><div class="nav-group"><span>Practice</span>${routes.slice(4).map(nav).join('')}</div></nav><div class="sidebar-foot"><button class="nav-link" data-do="account">${icon('today',18)} Account</button><div class="profile"><span class="avatar">${esc(Array.from(identity||'S')[0])}</span><span><b>${esc(identity||'Student')}</b><small>Student workspace</small></span></div></div>`;
   document.querySelector('#topbar').innerHTML=`<div class="crumb"><button class="mobile-menu" data-do="drawer" aria-label="Open navigation">${icon('menu')}</button>${icon('book',16)}<span class="crumb-workspace">Workspace</span><span class="crumb-brand">Admit Strategy</span><i>/</i><strong>${routes.find(r=>r[0]===section)?.[1]||'Classes'}</strong></div><button class="icon-button" data-do="theme" aria-label="Appearance">${icon(document.documentElement.dataset.theme==='dark'?'moon':'sun',17)}</button>`;
-  document.querySelector('#mobile-nav').innerHTML=routes.slice(0,3).map(nav).join('')+`<button class="nav-link" data-do="drawer">${icon('menu',19)}<span>More</span></button>`;
+  document.querySelector('#mobile-nav').innerHTML=[routes[0],routes[1],routes[4]].map(nav).join('')+`<button class="nav-link" data-do="drawer">${icon('menu',19)}<span>More</span></button>`;
 }
 function access(active){
   return accessLoad??=active.portal.rpc('smart_import_access',{p_student:active.student.id}).catch(()=>{
@@ -205,7 +206,7 @@ async function render(){
   document.body.classList.toggle('focused',view==='practice');
   if(changed){context={};selectedUnit=unitId||'';main.innerHTML='<div class="pending" role="status"><span class="spinner"></span>Opening your workspace…</div>';window.scrollTo(0,0);}
   try{
-    const [classes,allExams]=await Promise.all([active.rows('classes'),['materials','weak','boxes'].includes(section)?[]:active.rows('assessments')]);
+    const [classes,allExams]=await Promise.all([active.rows('classes'),['materials','weak','boxes','study','teach'].includes(section)?[]:active.rows('assessments')]);
     if(version!==renderVersion||!active.active())return;
     const activeClasses=new Set(classes.map(c=>c.id));
     const exams=allExams.filter(e=>activeClasses.has(e.class_id)).sort((a,b)=>a.due_date.localeCompare(b.due_date)||a.name.localeCompare(b.name));
@@ -215,6 +216,12 @@ async function render(){
       const [o,a]=await Promise.all([overview(active),access(active)]);
       Object.assign(ctx,{overview:o,identity,eligible:ctx.write&&a.enabled&&a.tester,latest:a.latest?.proposal?a.latest:null});
       content=todayView(ctx,flow);
+    }else if(view==='study'||view==='teach'){
+      const key=view==='teach'?'teach':id,courseId=view==='teach'?id:unitId;
+      const course=classes.find(c=>c.id===courseId);
+      const [a,units,cards,diagrams]=await Promise.all([key?access(active):{},course&&key!=='models'?active.rows('study_units',course.id):[],course&&key!=='models'?active.rows('review_cards',course.id):[],course&&key==='models'?active.rows('study_diagrams',course.id):[]]);
+      Object.assign(ctx,{course,units,cards,diagrams,eligible:ctx.write&&a.enabled&&a.tester});
+      content=studioView(key,ctx);
     }else if(view==='practice'){
       const [,a]=await Promise.all([practice.open(id),access(active)]);
       if(!active.active()||version!==renderVersion)return;
@@ -365,7 +372,24 @@ document.addEventListener('click',async event=>{
     }
     if(d.do==='review-box')location.hash='boxes/'+Number(d.box);
     if(d.do==='review-concept'){const card=context.cards.find(c=>c.id===d.id);if(card)await startPractice({classId:card.class_id,unitId:card.unit_id,method:'learn',cards:[card.id]});}
-    if(d.do==='start-model')await startPractice({classId:context.course.id,method:'diagram',diagramId:d.id});
+    if(d.do==='studio-mode'||d.do==='studio-unit'){
+      const key=d.mode,ctx=context;if(!Object.hasOwn(methods,key)||!ctx.write)return;
+      const unitId=d.do==='studio-unit'?d.id:ctx.unit?.id;
+      const scoped=ctx.cards.filter(c=>(c.unit_id||'unfiled')===(unitId||'unfiled')&&c.answer?.trim());
+      if(['teach','recall'].includes(key)&&!ctx.eligible){location.hash=key==='teach'?'teach':'study/recall';return;}
+      const request={classId:ctx.course.id,assessmentId:ctx.exam?.id,unitId:unitId==='unfiled'?null:unitId,cards:unitId&&unitId!=='unfiled'?null:scoped.slice(0,100).map(c=>c.id)};
+      if(key==='models'){
+        const diagrams=ctx.diagrams.filter(row=>row.unit_id===unitId);
+        if(diagrams.length===1){await startPractice({classId:ctx.course.id,method:'diagram',diagramId:diagrams[0].id});return;}
+        dialog.innerHTML='<div class="section-line"><h2>Models</h2>'+btn('close','Close','link')+'</div>'+(diagrams.length?'<div class="actions">'+diagrams.map(row=>btn('start-model',row.title,'secondary','model',`data-id="${row.id}"`)).join('')+'</div>':'<p>No saved diagram in this unit yet.</p><a class="textlink" href="portal.html?classic=1">Create a model in the classic portal</a>');dialog.showModal();return;
+      }
+      if(!scoped.length){toast('Add a term or study material to practise this unit.');return;}
+      if(key==='quiz'){
+        dialog.innerHTML='<div class="section-line"><h2>Quiz</h2>'+btn('close','Close','link')+'</div><div class="actions">'+btn('quiz-format','Written answers','primary','pencil','data-method="quiz_written"')+btn('quiz-format','Multiple choice','secondary','checklist','data-method="quiz_choice"')+'</div>';dialog.showModal();
+        for(const choice of dialog.querySelectorAll('[data-do=quiz-format]'))choice.onclick=async()=>{closeDialog();try{await startPractice({...request,method:choice.dataset.method});}catch(e){if(active.active())toast(e.message);}};
+      }else await startPractice({...request,method:methods[key]});
+    }
+    if(d.do==='start-model'&&context.diagrams?.some(row=>row.id===d.id)){closeDialog();await startPractice({classId:context.course.id,method:'diagram',diagramId:d.id});}
     if(d.do==='start-unit')await startPractice({classId:context.course.id,unitId:context.unit?.id,assessmentId:context.exam?.id,method:d.method||'learn',cards:context.unit?null:context.cards.filter(c=>!c.unit_id).slice(0,100).map(c=>c.id)});
     if(d.do==='recommended'){
       const g=context.overview.groups.find(g=>g.class_id===d.cid&&String(g.unit_id||'')===d.uid&&String(g.assessment_id||'')===d.exam);
