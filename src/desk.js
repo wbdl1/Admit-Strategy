@@ -215,7 +215,7 @@ async function render(){
     let content;
     if(view==='today'){
       const [o,a]=await Promise.all([overview(active),access(active)]);
-      Object.assign(ctx,{overview:o,identity,eligible:ctx.write&&canUseAI(a),offerAI:a.tester&&a.available&&!canUseAI(a),latest:a.latest?.proposal?a.latest:null});
+      Object.assign(ctx,{overview:o,identity,eligible:ctx.write&&canUseAI(a),offerAI:a.tester&&a.available&&!a.choice_recorded&&!canUseAI(a),onboarding:a.tester&&a.available&&a.notice===deskNotice&&a.choice_recorded===false?a:null,latest:a.latest?.proposal?a.latest:null});
       content=todayView(ctx,flow);
     }else if(view==='study'||view==='teach'){
       const key=view==='teach'?'teach':id,courseId=view==='teach'?id:unitId;
@@ -246,6 +246,9 @@ async function render(){
     else{ctx.units=await active.rows('study_units');content=classesView(ctx);}
     if(version!==renderVersion||!active.active())return;
     context=ctx;main.innerHTML=content;renderArt(main);if(changed)main.focus({preventScroll:true});
+    if(view==='today'&&ctx.write&&ctx.onboarding&&!dialog.open&&active.offeredNotice!==deskNotice){
+      active.offeredNotice=deskNotice;dialog.innerHTML=aiChoices(ctx.onboarding);dialog.showModal();
+    }
     document.title=(view==='practice'?'Study':ctx.exam?.name||ctx.course?.name||routes.find(r=>r[0]===section)[1])+' · Admit Strategy';
   }catch(e){
     if(version!==renderVersion||!active.active())return;
@@ -323,7 +326,7 @@ document.addEventListener('click',async event=>{
       const a=await active.portal.rpc('smart_import_access',{p_student:active.student.id});if(!active.active())return;
       dialog.innerHTML=aiChoices(a);if(!dialog.open)dialog.showModal();
     }
-    if(d.do==='withdraw-ai')await saveAiChoice(el.closest('form'),false);
+    if(d.do==='withdraw-ai'||d.do==='decline-ai')await saveAiChoice(el.closest('form'),false);
     if(d.do==='sign-out'){
       el.disabled=true;
       try{const {error}=await client.auth.signOut();if(error)throw error;}
@@ -419,7 +422,7 @@ async function saveAiChoice(form,accept){
     accessLoad=Promise.resolve(a);if(smart)smart.access=a;
     practice.optIn=canUseAI(a);practice.voiceEnabled=practice.optIn&&a.voice&&a.can_offer_voice;
     if(!practice.voiceEnabled)practice.lesson.leave();
-    closeDialog();await render();toast(accept?'AI choices saved':'AI permission withdrawn');
+    closeDialog();await render();toast(accept?'AI choices saved':'AI is off for this account');
   }catch{if(active.active())status.textContent='Your choice could not be confirmed. Reopen Account to check or try again.';}
   finally{delete form.dataset.busy;}
 }

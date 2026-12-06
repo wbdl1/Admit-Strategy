@@ -1,3 +1,5 @@
+import {coordinatePlot} from './desk-coordinate-plot.js';
+import {mathResponse,missingContext,workedMath} from './question-quality.js';
 import {bar,btn,empty,esc,icon,route,tag} from '../preview/ui.js';
 import {answerChoices,latestConceptOutcomes,methodNames} from './study-methods.js';
 import {StudySessionDrafts} from './study-session-draft.js';
@@ -46,7 +48,7 @@ export class DeskPractice{
   async open(id){
     if(this.session?.session.id===id)return;
     if(!this.loads.has(id)){
-      const pending=this.run('study_session_state',{p_session_id:id}).finally(()=>this.loads.delete(id));
+      const pending=this.run('desk_checked_session',{p_session_id:id}).finally(()=>this.loads.delete(id));
       this.loads.set(id,pending);
     }
     const state=await this.loads.get(id);if(location.hash==='#practice/'+id)this.adopt(state);
@@ -79,9 +81,13 @@ export class DeskPractice{
     if(f){
       const correctable=['partly','missed'].includes(f.check?.automatic_rating)&&!f.check.corrected_at;
       inner=`<section class="question-panel"><header class="progress-head"><span>Answer saved</span><span>${done} of ${total}</span></header>${bar(done,total)}<h2 class="question">${esc(f.question)}</h2><div class="feedback ${esc(f.rating)}"><div class="feedback-heading">${icon(f.rating==='knew'?'check':'sprout')}<h3>${esc(f.self?{knew:'Recalled',partly:'Almost',missed:'Review again'}[f.rating]:ratings[f.rating])}</h3></div>${f.message?`<p>${esc(f.message)}</p>`:''}<p class="reference"><strong>Study answer</strong> ${esc(f.answer)}</p>${f.evidence?`<blockquote>${esc(f.evidence)}</blockquote>`:''}${correctable?btn('practice-correct','I was correct','link'):''}</div><footer class="question-foot"><span>${f.date?'Next review · '+esc(f.date):'Review schedule saved'}</span>${btn('practice-next',item?'Next question':'View results','primary','arrow')}</footer></section>`;
+    }else if(!item&&done===0){
+      inner='<section class="question-panel"><h2>No questions ready for this set</h2><p>Check the source material or choose another set. Your review schedule was preserved.</p>'+back+'</section>';
     }else if(!item||session.status!=='active'){
       const summary=latestConceptOutcomes(st.items);
       inner=`<section class="finish-panel"><div class="finish-icon">${icon('check',32)}</div><p class="eyebrow">Session complete</p><h2>${session.method==='feynman'?'Teaching summary':session.method==='blurting'?'Recall complete':'Practice complete'}.</h2><div class="summary-nums"><div><b>${summary.concepts}</b>Reviewed</div><div><b>${summary.knew}</b>Recalled</div><div><b>${summary.missed+summary.partly}</b>To revisit</div></div>${back}</section>`;
+    }else if(item.presentation!=='label'&&missingContext(card.prompt||card.term)){
+      inner='<section class="question-panel"><h2>This question needs more information.</h2><p>You can skip it without affecting your review schedule.</p>'+btn('practice-context','Continue practice','primary','arrow')+'</section>';
     }else if(session.method==='diagram'){
       const markers=st.items.map(i=>`<span class="desk-marker ${i.id===item.id?'current':''}" style="left:${Number(i.label_x)}%;top:${Number(i.label_y)}%">${Number(i.position)}</span>`).join('');
       inner=`<section class="question-panel"><header class="progress-head"><span>${esc(session.diagram_title)}</span><span>${done} of ${total}</span></header>${bar(done,total)}${this.image?`<div class="desk-model"><img src="${esc(this.image)}" alt="Private diagram with numbered locations">${markers}</div><h2 class="question">Label location ${Number(item.position)}</h2><label class="field-label" for="desk-answer">Your label</label><input id="desk-answer" maxlength="160" autocomplete="off" value="${esc(this.drafts.get('response-'+item.id)?.response||'')}" ${this.advice?'readonly':disabled}>${compare||`<footer class="question-foot">${btn('practice-check','Check label','primary','arrow',disabled)}</footer>`}`:btn('practice-image','Retry diagram','secondary','flip')}</section>`;
@@ -91,7 +97,7 @@ export class DeskPractice{
       const choices=item.presentation==='choice'?answerChoices(card,st.cards,item.id):[];
       const flash=item.presentation==='flashcard',response=this.drafts.get('response-'+item.id)?.response||'';
       const answer=flash?`<button class="flashcard ${this.flipped?'flipped':''}" data-do="practice-flip" aria-pressed="${!!this.flipped}"><span class="eyebrow">${this.flipped?'Answer':'Question'}</span><strong>${esc(this.flipped?card.answer:card.prompt||card.term)}</strong><small>${icon('flip',16)} Flip card</small></button>${this.flipped?`<div class="rate"><span>How did you do?</span>${['missed','partly','knew'].map((r,i)=>btn('practice-rate',['Again','Almost','Got it'][i],i===2?'primary':'secondary','',`data-rating="${r}" ${disabled}`)).join('')}</div>`:'<p class="hint">Recall the answer, then flip the card.</p>'}`:
-        `<h2 class="question">${esc(card.prompt||card.term)}</h2>${choices.length?`<div class="choices">${choices.map((c,i)=>`<button class="choice ${i===this.choice?'chosen':''}" data-do="practice-choice" data-index="${i}" aria-pressed="${i===this.choice}" ${disabled}><span>${'ABCD'[i]}</span>${esc(c)}</button>`).join('')}</div>`:`<label class="field-label" for="desk-answer">Your answer</label><textarea id="desk-answer" rows="3" maxlength="4000" ${this.advice?'readonly':disabled} placeholder="Explain it in your own words…">${esc(response)}</textarea>`}
+        `<h2 class="question">${esc(card.prompt||card.term)}</h2>${coordinatePlot(workedMath(card.prompt||card.term)?.points)}${choices.length?`<div class="choices">${choices.map((c,i)=>`<button class="choice ${i===this.choice?'chosen':''}" data-do="practice-choice" data-index="${i}" aria-pressed="${i===this.choice}" ${disabled}><span>${'ABCD'[i]}</span>${esc(c)}</button>`).join('')}</div>`:`<label class="field-label" for="desk-answer">Your answer</label><textarea id="desk-answer" rows="3" maxlength="4000" ${this.advice?'readonly':disabled} placeholder="Explain it in your own words…">${esc(response)}</textarea>`}
         ${this.advice?compare:`<footer class="question-foot"><span>${icon('book',16)} ${esc(course?.name||'Class')}</span>${btn('practice-check','Check answer','primary','arrow',disabled||(choices.length&&this.choice==null?'disabled':''))}</footer>`}`;
       inner=`<section class="question-panel"><header class="progress-head"><span>${flash?'Card':'Question'} ${done+1} of ${total}</span><span>${flash?'Active recall':choices.length?'Multiple choice':'Written response'}</span></header>${bar(done,total)}${answer}</section>`;
     if(this.jobId){const job=this.jobId;this.jobId=null;void this.run('smart_import_question_seen',{p_job:job,p_session:session.id}).catch(()=>{});}
@@ -100,6 +106,9 @@ export class DeskPractice{
   }
   async action(action,d){
     if(!this.active()||this.busy)return;
+    if(action==='practice-context'){
+      this.busy=true;try{const result=await this.run('desk_checked_session',{p_session_id:this.session.session.id});if(this.active())this.adopt(result);}finally{this.busy=false;if(this.active())this.draw();}return;
+    }
     if(action==='practice-image'){await this.loadImage();if(this.image)this.problem='';this.draw();return;}
     if(action==='practice-retry'){if(this.pending)await this.save();return;}
     if(this.pending)return;
@@ -113,17 +122,18 @@ export class DeskPractice{
     if(action==='practice-flip'){this.flipped=!this.flipped;this.draw();return;}
     if(action==='practice-choice'){this.choice=Number(d.index);this.draw();return;}
     if(action!=='practice-check'&&action!=='practice-rate')return;
+    if(item.presentation!=='label'&&missingContext(card.prompt||card.term)){this.problem='This question needs more information. Reopen practice to continue without a grade.';this.draw();return;}
     const flash=item.presentation==='flashcard';
     const choices=item.presentation==='choice'?answerChoices(card,this.session.cards,item.id):[];
     const response=flash?null:choices.length?choices[this.choice]:this.drafts.get('response-'+item.id)?.response?.trim();
     if(!flash&&!response){this.problem='Enter your answer first.';this.draw();return;}
     let advice=this.advice,rating=d.rating;
-    if(!flash&&!choices.length&&!advice&&this.optIn&&checkStudyItem(card,item,this.session.session,response)!=='knew'){
+    if(!flash&&!choices.length&&!advice&&this.optIn&&!(workedMath(card.prompt||card.term)&&mathResponse(card.answer,card.accepted_answers,response)!==null)&&checkStudyItem(card,item,this.session.session,response)!=='knew'){
       this.busy=true;this.problem='Checking the meaning against your study material…';this.draw();
       try{
         const {data,error}=await this.store.portal.client.functions.invoke('smart-import',{body:{action:'grade_written',student:this.store.student.id,item:item.id,version:card.row_version,response,deidentified:true},signal:AbortSignal.timeout(50000)});
         if(!this.active()||this.item?.id!==item.id)return;
-        if(error||!['local','ready'].includes(data?.status))throw Error('Meaning check unavailable. Retry or turn off AI feedback to use the wording check.');
+        if(error||!['local','ready'].includes(data?.status))throw Error('Meaning check unavailable. Your answer is still here. Retry the meaning check.');
         if(data.status==='ready'){
           advice=this.advice=data;rating=fromVerdict[data.advice.verdict];
           if(!rating){this.problem='Choose how the answer should count.';this.draw();return;}
@@ -148,7 +158,7 @@ export class DeskPractice{
       if(job.correction)Object.assign(this.feedback,{rating:'knew',check:result.answer_check,message:'You marked this answer correct.',date:result.record?.next_review});
       else{
         const saved=result.items.find(i=>i.id===job.id);
-        this.feedback={id:job.id,question:job.question,answer:job.answer,self:job.flash,rating:saved.rating,date:saved.next_review,check:result.answer_check,version:result.record?.row_version||result.cards.find(c=>c.id===saved.review_card_id)?.row_version,message:job.advice?.feedback,evidence:job.advice?.evidence};
+        this.feedback={id:job.id,question:job.question,answer:job.answer,self:job.flash,rating:saved.rating,date:saved.next_review,check:result.answer_check,version:result.record?.row_version||result.cards.find(c=>c.id===saved.review_card_id)?.row_version,message:workedMath(job.question)?.steps||job.advice?.feedback,evidence:job.advice?.evidence};
       }
       this.pending=null;this.advice=null;this.choice=null;this.flipped=false;this.problem='';
       this.store.invalidate('review_cards');

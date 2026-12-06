@@ -1,3 +1,4 @@
+import {mathResponse} from './question-quality.js';
 // Fast preview of private.check_study_answer. Persistence and scheduling always
 // use the server's result. Unverified Unicode/collation cases defer to it.
 const supported = value => typeof value === 'string' && /^[\u0000-\u00ff]*$/.test(value);
@@ -10,6 +11,7 @@ const words=value=>value.toLowerCase().split(/[^a-z0-9]+/);
 export function checkAnswer({expected,aliases=[],keywords=[],response,checking='normal'}){
  if(response==null||trim(response)==='')return 'missed';
  if([expected,...aliases].some(value=>value===response))return 'knew';
+ if(checking!=='strict'&&mathResponse(expected,aliases,response)===true)return 'knew';
  if(![expected,...aliases,...keywords,response].every(supported))return null;
  if([expected,...aliases].some(value=>normalize(value,checking==='strict')===normalize(response,checking==='strict')))return 'knew';
  if(checking!=='loose'||!keywords.length)return 'missed';

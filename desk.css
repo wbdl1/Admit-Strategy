@@ -76,3 +76,7 @@ main:fullscreen { overflow: auto; background: var(--bg); }
 .smart-import [data-file] p { margin:6px 0; }
 .smart-import [data-file] summary { padding-block:6px; }
 .smart-import :is(textarea,blockquote) { overflow-wrap:anywhere; }
+
+.desk-coordinates { width:min(100%,360px); margin:16px 0; padding:8px; background:var(--soft); border-radius:12px; }
+.desk-coordinates svg { display:block; width:100%; }
+.desk-coordinates text { fill:var(--ink); font:11px var(--sans); }

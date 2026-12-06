@@ -9,5 +9,5 @@ export function aiChoices(a){
     '<p>Use only synthetic or de-identified material. Remove names, contact details and private information about yourself or others before uploading or answering. Confirm generated material before adding it to your workspace.</p>'+
     '<p>Permission applies across your devices. You can withdraw here at any time. Existing material stays available. Family participation requires separate authorization.</p><a class="textlink" href="privacy.html" target="_blank" rel="noopener">Privacy notice</a>'+
     '<label class="desk-consent"><input type="checkbox" name="accept" required '+(a.accepted?'checked':'')+'> I agree to these AI study terms and the processing described above.</label>'+voice+
-    '<div class="actions"><button type="submit" class="button primary">'+(a.accepted?'Save choices':'Enable AI for my studies')+'</button>'+(a.accepted?btn('withdraw-ai','Withdraw permission','link'):'')+'</div><p role="status"></p><small>Notice '+esc(deskNotice)+'</small></form>';
+    '<div class="actions"><button type="submit" class="button primary">'+(a.accepted?'Save choices':'Enable AI for my studies')+'</button>'+(a.accepted?btn('withdraw-ai','Withdraw permission','link'):btn('decline-ai','Continue without AI','link'))+'</div><p role="status"></p><small>Notice '+esc(deskNotice)+'</small></form>';
 }

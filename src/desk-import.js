@@ -1,3 +1,4 @@
+import {missingContext} from './question-quality.js';
 import {SmartImport} from './smart-import.js';
 import {materialPicker,materialTitle} from './material-picker.js';
 import {MAX_SOURCE_BYTES,upcomingTests,suggestedAssessment} from './import-context.js';
@@ -111,8 +112,9 @@ export class DeskImport extends SmartImport{
       const exams=upcomingTests(this.portal.data.assessments||[],classes.find(c=>c.name===subject)?.id,new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Qatar'}));
       if(this.fixedAssessment&&!exams.some(a=>a.id===this.fixedAssessment.id))exams.unshift(this.fixedAssessment);
       const exam=this.fixedAssessment?.id||this.context?.suggestedAssessmentId||suggestedAssessment(exams,unit,first?.summary||'');
-      const items=parts.flatMap(p=>(p.result?[]:p.proposal.items).map((item,j)=>'<fieldset data-job="'+esc(p.id)+'" data-index="'+j+'"><label><input type="checkbox" name="include" checked> '+esc(item.target)+'</label>'+field(item,'term')+field(item,'answer')+'<blockquote>'+esc(item.evidence)+'</blockquote></fieldset>'));
+      const items=parts.flatMap(p=>(p.result?[]:p.proposal.items).map((item,j)=>'<fieldset data-job="'+esc(p.id)+'" data-index="'+j+'"><label><input type="checkbox" name="include" '+(missingContext(item.term)?'':'checked')+'> '+esc(item.target)+'</label>'+field(item,'term')+field(item,'answer')+'<blockquote>'+esc(item.evidence)+'</blockquote></fieldset>'));
       const warnings=[...new Set([...entry.issues,...parts.flatMap(p=>p.proposal.warnings)])];
+      if(parts.some(p=>p.proposal.items.some(item=>missingContext(item.term))))warnings.push('Questions with missing context have been left unchecked. Edit them to include the material needed to answer.');
       if(parts.some(p=>p.proposal.subject!==first?.subject||p.proposal.unit!==first?.unit))warnings.push('Different sections suggested different topics. Check the destination before confirming.');
       const restored=this.restoredCoverage?.find(c=>c.material===entry.material);
       const total=restored?.total??entry.sections.length,missing=restored?.missing??entry.sections.filter(s=>!s.text.trim()).length;
@@ -121,10 +123,11 @@ export class DeskImport extends SmartImport{
       return '<section data-file="'+i+'"><h3>'+esc(entry.name)+'</h3><p>'+esc([subject,unit].filter(Boolean).join(' · '))+'</p><p>'+items.length+' practice item'+(items.length===1?'':'s')+' · '+coverage+'</p>'+warnings.map(w=>'<p>'+esc(w)+'</p>').join('')+(restored?.issues?'<p>The original had extraction warnings. Only the checked text was prepared.</p>':'')+
        (items.length?'<details '+(!subject||!unit?'open':'')+'><summary>Edit destination and questions</summary><label>Class<input name="subject" maxlength="80" list="import-classes" value="'+esc(subject)+'" '+(this.fixedClass?'readonly':'')+'></label><label>Unit<input name="unit" maxlength="160" value="'+esc(unit)+'"></label><label>Assessment<select name="exam"><option value="">No assessment</option>'+exams.map(a=>'<option value="'+esc(a.id)+'" '+(a.id===exam?'selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select></label>'+items.join('')+'</details>':'')+'</section>';
     });
-    const count=this.parts.reduce((n,p)=>n+(p.result?0:p.proposal.items.length),0);
+    const count=this.parts.reduce((n,p)=>n+(p.result?0:p.proposal.items.filter(i=>!missingContext(i.term)).length),0);
     if(this.parts.length&&this.parts.every(p=>p.result)){this.savedSet(this.parts.map(p=>p.result),this.parts[0].id);return;}
+    const editable=this.parts.some(p=>!p.result&&p.proposal.items.length);
     const absent=this.restoredCoverage?.filter(c=>!this.entries.some(e=>e.material===c.material)).length||0;
-    this.panel((count?action('approve-batch','Confirm & start studying',true):'<p>Add more source material to prepare useful practice.</p>')+chosen.join('')+(absent?'<p>'+absent+' original file(s) did not contribute readable text.</p>':'')+'<datalist id="import-classes">'+classes.map(c=>'<option value="'+esc(c.name)+'"></option>').join('')+'</datalist>'+action('edit-text','Inspect and edit source text')+action('new','Choose other material'),count?'Your practice is ready':'No verified questions');
+    this.panel((editable?action('approve-batch','Confirm & start studying',true):'<p>Add more source material to prepare useful practice.</p>')+chosen.join('')+(absent?'<p>'+absent+' original file(s) did not contribute readable text.</p>':'')+'<datalist id="import-classes">'+classes.map(c=>'<option value="'+esc(c.name)+'"></option>').join('')+'</datalist>'+action('edit-text','Inspect and edit source text')+action('new','Choose other material'),count?'Your practice is ready':editable?'Edit incomplete questions':'No verified questions');
   }
   async approveBatch(){
     const parts=[];
@@ -133,6 +136,7 @@ export class DeskImport extends SmartImport{
       for(const row of block.querySelectorAll('[data-job]')){
         if(!row.querySelector('[name=include]').checked)continue;
         const key=row.dataset.job,item={index:Number(row.dataset.index),term:row.querySelector('[name=term]').value.trim(),answer:row.querySelector('[name=answer]').value.trim()};
+        if(missingContext(item.term))throw Error('Include the missing information in the question, or leave it out of the set.');
         if(!item.term||!item.answer)throw Error('Complete each selected question and answer.');
         if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);
       }

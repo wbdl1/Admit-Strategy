@@ -82,3 +82,15 @@ test('exact Guided Recall is free and a diagram synonym can receive correctable 
   p.input('plasma membrane');await p.action('practice-check',{});
   assert.equal(calls[2][0],'confirm_written_feedback');assert.equal(p.feedback.answer,'Cell membrane');assert.equal(paid,1);
 });
+test('an incomplete existing prompt cannot enter the checker or change scheduling',async()=>{
+ const {p,calls}=fixture();p.card.term='Would this data be best displayed using a dot plot or histogram?';
+ assert.match(p.render([],true),/skip it without affecting your review schedule/);
+ p.optIn=true;p.input('Histogram');await p.action('practice-check',{});
+ assert.equal(calls.length,0);
+});
+test('a numerical equivalent bypasses paid feedback and gets a worked solution after the canonical save',async()=>{
+ const {p,calls}=fixture();Object.assign(p.card,{term:'Solve for x: 5x − 7 = 18',answer:'5',accepted_answers:['x = 5','5.0','x=5']});
+ p.optIn=true;p.input('x = 10/2');await p.action('practice-check',{});
+ assert.equal(calls[0][0],'submit_typed_study_attempt');assert.equal(calls[0][1].p_response,'x = 10/2');
+ assert.match(p.feedback.message,/Add 7/);assert.match(p.feedback.message,/substitution/);
+});
