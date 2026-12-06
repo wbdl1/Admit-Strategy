@@ -1,3 +1,4 @@
+import {askButton} from './context-help.js';
 import {esc,icon,btn,art,attrs,tag,bar,empty,route} from './ui.js';
 import {evaluate,recallFeedback} from './demo-service.js';
 
@@ -35,7 +36,7 @@ export function createPractice(service,draw,navigate){
  }
  function chrome(title,inner,section){
   const progress=service.summary(current).reviewed;
-  return `<div class="practice-wrap"><div class="focus-top">${route('study','Study studio','left')}<span>${tag(course().name,course().color)} <span class="scope">${esc(unitName())}</span></span></div><div class="practice-title"><div><p class="eyebrow">${esc(section||'Practice session')}</p><h1>${esc(title)}</h1></div>${current.method==='teach'?btn('fullscreen',document.fullscreenElement||document.body.classList.contains('cinema')?'Exit fullscreen':'Fullscreen','subtle','full'):''}</div>${inner}${current.method!=='teach'&&!finished()?`<div class="save-note">${icon('check',14)} ${progress} ${progress===1?'answer':'answers'} saved in this preview</div>`:''}</div>`;
+  return `<div class="practice-wrap"><div class="focus-top">${route('study','Study studio','left')}<span>${tag(course().name,course().color)} <span class="scope">${esc(unitName())}</span></span>${askButton()}</div><div class="practice-title"><div><p class="eyebrow">${esc(section||'Practice session')}</p><h1>${esc(title)}</h1></div>${current.method==='teach'?btn('fullscreen',document.fullscreenElement||document.body.classList.contains('cinema')?'Exit fullscreen':'Fullscreen','subtle','full'):''}</div>${inner}${current.method!=='teach'&&!finished()?`<div class="save-note">${icon('check',14)} ${progress} ${progress===1?'answer':'answers'} saved in this preview</div>`:''}</div>`;
  }
  function quiz(mode){
   const card=cards()[current.index],f=current.feedback;

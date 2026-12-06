@@ -1,3 +1,4 @@
+import {askButton,helpContext,mountHelp} from './context-help.js';
 import {PreviewService,modes} from './demo-service.js';
 import {renderArt} from './illustrations.js';
 import {icon,esc,btn,attrs} from './ui.js';
@@ -16,12 +17,13 @@ const emit=(message)=>{const toast=document.querySelector('#toast');toast.textCo
 const navigate=path=>{if(location.hash.slice(1)===path){draw();return;}location.hash=path;};
 const practice=createPractice(service,draw,navigate);
 const workspace=createWorkspace(service,draw,navigate,(...args)=>practice.start(...args),scenarios);
+const help=mountHelp(()=>{const [view,id]=(location.hash.slice(1)||'today').split('/');return helpContext(service,practice.current,view,id);});
 const brand=`<a class="brand" href="#today" aria-label="Admit Strategy Today"><span class="brandmark"><i></i><i></i><i></i></span><span>Admit Strategy</span></a>`;
 const navLink=([id,title,g],selected)=>`<a href="#${id}" class="nav-link ${id===selected?'active':''}" ${id===selected?'aria-current="page"':''}>${icon(g,19)}<span>${title}</span></a>`;
 function navigation(view){
  const selected=view==='class'?'classes':view==='assessment'?'assessments':modes.some(([id])=>id===view)&&view!=='teach'?'study':view;
  document.querySelector('#sidebar').innerHTML=brand+`<button class="drawer-close" data-do="drawer" aria-label="Close menu">${icon('close')}</button><nav aria-label="Workspace navigation">${navGroups.map(([label,rows])=>`<div class="nav-group"><span>${label}</span>${rows.map(row=>navLink(row,selected)).join('')}</div>`).join('')}</nav><div class="sidebar-foot"><button class="nav-link" data-do="controls">${icon('sliders',18)} Preview controls</button><div class="profile"><span class="avatar">M</span><span><b>Maya Ellis</b><small>Demo workspace</small></span></div></div>`;
- document.querySelector('#topbar').innerHTML=`<div class="crumb"><button class="mobile-menu" aria-label="Open navigation" data-do="drawer">${icon('menu')}</button>${icon('book',16)}<span class="crumb-workspace">Workspace</span><span class="crumb-brand">Admit Strategy</span><i>/</i><strong>${esc(titles[view]||'Today')}</strong></div><div class="top-actions"><button class="preview-indicator" data-do="controls"><span></span> Design preview</button><button class="icon-button" data-do="theme" aria-label="Change theme">${icon(document.documentElement.dataset.theme==='dark'?'moon':'sun',17)}</button></div>`;
+ document.querySelector('#topbar').innerHTML=`<div class="crumb"><button class="mobile-menu" aria-label="Open navigation" data-do="drawer">${icon('menu')}</button>${icon('book',16)}<span class="crumb-workspace">Workspace</span><span class="crumb-brand">Admit Strategy</span><i>/</i><strong>${esc(titles[view]||'Today')}</strong></div><div class="top-actions">${askButton()}<button class="preview-indicator" data-do="controls"><span></span> Design preview</button><button class="icon-button" data-do="theme" aria-label="Change theme">${icon(document.documentElement.dataset.theme==='dark'?'moon':'sun',17)}</button></div>`;
  document.querySelector('#mobile-nav').innerHTML=[['today','Today','today'],['classes','Classes','book'],['study','Study','study']].map(r=>navLink(r,selected)).join('')+`<button data-do="drawer" class="nav-link">${icon('menu',19)}<span>More</span></button>`;
  document.body.classList.toggle('drawer-open',drawer);
  document.body.classList.toggle('focused',modes.some(([m])=>m===view));
@@ -35,7 +37,7 @@ function draw(){
  if(modes.some(([key])=>key===view))content=practice.render(view);
  else if(view==='class'||view==='assessment')content=workspace.classPage(view==='class'?id:null,view==='assessment'?id:null);
  else content=(workspace[view]||workspace.today)();
- main.innerHTML=content;renderArt(main);document.title=(titles[view]||'Today')+' · Admit Strategy preview';
+ main.innerHTML=content;renderArt(main);help.sync();document.title=(titles[view]||'Today')+' · Admit Strategy preview';
  if(changed)main.focus({preventScroll:true});
 }
 function controls(themeOnly=false){
@@ -43,6 +45,7 @@ function controls(themeOnly=false){
  if(!dialog.open)dialog.showModal();
 }
 function doAction(a,d){
+ if(a==='ask-ai'){help.open();return;}
  if(a==='controls'||a==='theme'){controls(a==='theme');return;}
  if(a==='close'){dialog.close();return;}
  if(a==='set-theme'){appearance(d.theme);draw();controls(false);return;}
