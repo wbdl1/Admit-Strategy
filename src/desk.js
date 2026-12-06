@@ -1,3 +1,4 @@
+import {aiChoices,canUseAI,deskNotice} from './desk-ai-choice.js';
 import {methods,studioView} from './desk-studio.js';
 import {rememberDeskRoute} from './desk-entry.js';
 import {requestStudyPlan} from './desk-plan.js';
@@ -140,8 +141,8 @@ async function importService(active){
     return service;
   }
   setupLoad=(async()=>{
-    const [{SmartImport},{FileUploads},{SourcesWorkspace},classes,exams]=await Promise.all([
-      import('./smart-import.js'),import('./files.js'),import('./sources.js'),active.rows('classes'),active.rows('assessments')
+    const [{DeskImport},{FileUploads},{SourcesWorkspace},classes,exams]=await Promise.all([
+      import('./desk-import.js'),import('./files.js'),import('./sources.js'),active.rows('classes'),active.rows('assessments')
     ]);
     active.assertOpen();
     const portal=active.portal;
@@ -154,7 +155,7 @@ async function importService(active){
     uploads??=new FileUploads({portal,config});
     const options={portal,config,uploads,isActive:()=>active.active(),onChange:changed};
     basic=new SourcesWorkspace(options);
-    smart=new SmartImport({...options,reviewExcerpt:true,openBasic:(material,ctx)=>basic.open(material,ctx),onStart:startPractice});
+    smart=new DeskImport({...options,openBasic:(material,ctx)=>basic.open(material,ctx),onStart:startPractice});
     return smart;
   })().catch(e=>{if(active.active())setupLoad=null;throw e;});
   return setupLoad;
@@ -214,18 +215,18 @@ async function render(){
     let content;
     if(view==='today'){
       const [o,a]=await Promise.all([overview(active),access(active)]);
-      Object.assign(ctx,{overview:o,identity,eligible:ctx.write&&a.enabled&&a.tester,latest:a.latest?.proposal?a.latest:null});
+      Object.assign(ctx,{overview:o,identity,eligible:ctx.write&&canUseAI(a),offerAI:a.tester&&a.available&&!canUseAI(a),latest:a.latest?.proposal?a.latest:null});
       content=todayView(ctx,flow);
     }else if(view==='study'||view==='teach'){
       const key=view==='teach'?'teach':id,courseId=view==='teach'?id:unitId;
       const course=classes.find(c=>c.id===courseId);
       const [a,units,cards,diagrams]=await Promise.all([key?access(active):{},course&&key!=='models'?active.rows('study_units',course.id):[],course&&key!=='models'?active.rows('review_cards',course.id):[],course&&key==='models'?active.rows('study_diagrams',course.id):[]]);
-      Object.assign(ctx,{course,units,cards,diagrams,eligible:ctx.write&&a.enabled&&a.tester});
+      Object.assign(ctx,{course,units,cards,diagrams,eligible:ctx.write&&canUseAI(a)});
       content=studioView(key,ctx);
     }else if(view==='practice'){
       const [,a]=await Promise.all([practice.open(id),access(active)]);
       if(!active.active()||version!==renderVersion)return;
-      ctx.eligible=ctx.write&&a.enabled&&a.tester;
+      ctx.eligible=ctx.write&&canUseAI(a);practice.optIn=ctx.eligible;practice.voiceEnabled=ctx.eligible&&a.voice&&a.can_offer_voice;
       await practice.loadImage();if(!active.active()||version!==renderVersion)return;
       content=practice.render(classes,ctx.eligible);
     }else if(view==='class'||view==='assessment'){
@@ -233,7 +234,7 @@ async function render(){
       if(!course)content=empty('Item unavailable','It may have been archived or moved.',`<a class="textlink" href="#${section}">Back to ${section}</a>`);
       else{
         const [units,cards,materials,links,a,diagrams]=await Promise.all([active.rows('study_units',course.id),active.rows('review_cards',course.id),active.rows('study_materials',course.id),exam?active.rows('study_unit_assessments',course.id):[],access(active),active.rows('study_diagrams',course.id)]);
-        Object.assign(ctx,{course,exam,units,cards,materials,links,diagrams,eligible:ctx.write&&a.tester&&a.enabled,unitId:selectedUnit});
+        Object.assign(ctx,{course,exam,units,cards,materials,links,diagrams,eligible:ctx.write&&canUseAI(a),unitId:selectedUnit});
         const visible=exam?units.filter(u=>links.some(l=>l.unit_id===u.id&&l.assessment_id===exam.id)):units;
         ctx.unit=visible.find(u=>u.id===selectedUnit)||(selectedUnit==='unfiled'&&cards.some(c=>!c.unit_id)?null:visible[0]);
         content=classView(ctx);
@@ -314,9 +315,15 @@ document.addEventListener('click',async event=>{
     if(d.do==='retry')await render();
     if(d.do==='unit')location.hash=location.hash.split('/').slice(0,2).join('/')+'/'+d.id;
     if(d.do==='account'){
-      dialog.innerHTML=`<div class="section-line"><h2>Account</h2>${btn('close','Close','link')}</div><div class="actions"><a class="button secondary" href="portal.html?account=1">Family workspaces</a><a class="button secondary" href="portal.html?classic=1">Classic portal</a>${btn('sign-out','Sign out','link')}</div><p role="status"></p>`;
+      const a=await access(active);if(!active.active())return;
+      dialog.innerHTML=`<div class="section-line"><h2>Account</h2>${btn('close','Close','link')}</div><div class="actions">${a.tester?btn('ai-choices','AI study choices','secondary'):''}<a class="button secondary" href="portal.html?account=1">Family workspaces</a><a class="button secondary" href="portal.html?classic=1">Classic portal</a>${btn('sign-out','Sign out','link')}</div><p role="status"></p>`;
       dialog.showModal();
     }
+    if(d.do==='ai-choices'){
+      const a=await active.portal.rpc('smart_import_access',{p_student:active.student.id});if(!active.active())return;
+      dialog.innerHTML=aiChoices(a);if(!dialog.open)dialog.showModal();
+    }
+    if(d.do==='withdraw-ai')await saveAiChoice(el.closest('form'),false);
     if(d.do==='sign-out'){
       el.disabled=true;
       try{const {error}=await client.auth.signOut();if(error)throw error;}
@@ -327,7 +334,7 @@ document.addEventListener('click',async event=>{
     if(d.do==='edit')edit(d.table,d.id);
     if(d.do==='upload'){
       const a=await access(active);if(!active.active())return;
-      if(a.tester&&a.enabled){const s=await importService(active);await s.launch({classId:context.course?.id,assessmentId:context.exam?.id,unitName:context.unit?.name});}
+      if(canUseAI(a)){const s=await importService(active);await s.launch({classId:context.course?.id,assessmentId:context.exam?.id,unitName:context.unit?.name});}
       else addFile();
     }
     if(d.do==='paste-notes'){flow.notes=flow.goal;flow.ask='What notes should we prepare?';await render();document.querySelector('#desk-notes')?.focus();}
@@ -403,7 +410,21 @@ document.addEventListener('click',async event=>{
     }
   }catch(e){if(active.active())toast(e.message);}finally{if(el.isConnected&&d.do==='material')el.disabled=false;}
 });
+async function saveAiChoice(form,accept){
+  const active=store;if(!active||form.dataset.busy)return;
+  form.dataset.busy='1';const status=form.querySelector('[role=status]');status.textContent='Saving your choice…';
+  try{
+    const a=await active.portal.rpc('set_desk_ai_choice',{p_student:active.student.id,p_notice:deskNotice,p_accept:accept,p_voice:accept&&Boolean(form.elements.voice?.checked)});
+    if(!active.active())return;
+    accessLoad=Promise.resolve(a);if(smart)smart.access=a;
+    practice.optIn=canUseAI(a);practice.voiceEnabled=practice.optIn&&a.voice&&a.can_offer_voice;
+    if(!practice.voiceEnabled)practice.lesson.leave();
+    closeDialog();await render();toast(accept?'AI choices saved':'AI permission withdrawn');
+  }catch{if(active.active())status.textContent='Your choice could not be confirmed. Reopen Account to check or try again.';}
+  finally{delete form.dataset.busy;}
+}
 document.addEventListener('submit',async e=>{
+  if(e.target.matches('[data-ai-choices]')){e.preventDefault();await saveAiChoice(e.target,true);return;}
   const form=e.target;
   if(form.matches('[data-plan-reply]')){
     e.preventDefault();
@@ -457,9 +478,9 @@ document.addEventListener('input',e=>{
   if(e.target.id==='desk-answer')practice?.input(e.target.value);
 });
 document.addEventListener('change',e=>{
-  if(e.target.matches('[data-setup-file]')){const file=e.target.files[0];e.target.value='';submitSource(file).catch(err=>toast(err.message));}
+  if(e.target.matches('[data-setup-file]')){const files=[...e.target.files];e.target.value='';if(files.length)submitSource(files).catch(err=>toast(err.message));}
   if(e.target.matches('[data-lesson-audio]')&&context.eligible&&e.target.files[0])practice?.lesson.choose(e.target.files[0]);
-  if(e.target.matches('[data-meaning]')&&practice)practice.optIn=e.target.checked;
+
 });
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&practice?.lesson.focused){practice.lesson.focused=false;document.body.classList.remove('desk-classroom-full');renderPractice();}});
 window.addEventListener('pagehide',()=>practice?.lesson.leave());

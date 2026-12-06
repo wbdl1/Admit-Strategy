@@ -16,8 +16,8 @@ export class DeskLesson{
     const locked=p.busy||!!p.pending||!!this.working;
     const field='<label class="field-label" for="desk-answer">'+(next?'Your reply':teach?'Your explanation':'What do you remember?')+'</label><textarea id="desk-answer" rows="3" maxlength="3200" '+(locked||p.advice?'readonly':'')+'>'+esc(answer)+'</textarea>';
     const controls=p.advice?`<div class="feedback"><h3>Compare your answer</h3><p>${esc(p.advice.advice.feedback)}</p><p>${esc(p.card.answer)}</p><div class="actions">${[['missed','Review again'],['partly','Partly correct'],['knew','I was correct']].map(([rating,label])=>btn('practice-lesson-rate',label,'secondary','',attrs({rating}))).join('')}</div></div>`:
-      `<div class="teach-tools">${teach?btn('practice-lesson-record',this.recorder?'Stop recording':'Record',this.recorder?'mic recording':'mic','mic',locked?'disabled':''):''}${btn('practice-lesson-send',next?'Answer student':teach?'Invite a question':'Check recall','primary','arrow',locked||this.recorder?'disabled':'')}</div>`;
-    const voice=teach&& !p.advice?`<details><summary>Voice options</summary><label class="field-label">Choose a recording <input type="file" accept="audio/*" data-lesson-audio ${locked?'disabled':''}></label><small>Up to 30 seconds. You can edit the transcript before teaching.</small></details>`:'';
+      `<div class="teach-tools">${teach&&p.voiceEnabled?btn('practice-lesson-record',this.recorder?'Stop recording':'Record',this.recorder?'mic recording':'mic','mic',locked?'disabled':''):''}${btn('practice-lesson-send',next?'Answer student':teach?'Invite a question':'Check recall','primary','arrow',locked||this.recorder?'disabled':'')}</div>`;
+    const voice=teach&&p.voiceEnabled&&!p.advice?`<details><summary>Voice options</summary><label class="field-label">Choose a recording <input type="file" accept="audio/*" data-lesson-audio ${locked?'disabled':''}></label><small>Up to 30 seconds. You can edit the transcript before teaching.</small></details>`:'';
     const clip=this.clip?`<div class="actions">${btn('practice-lesson-transcribe','Transcribe recording','secondary','mic',locked?'disabled':'')}${btn('practice-lesson-discard','Discard','link','',locked?'disabled':'')}</div>`:'';
     const status=this.working|| (this.recorder?'Recording · stops at 30 seconds':this.clip?'Recording ready. Transcribe to send it to OpenAI.':'');
     const body=`<div class="section-line"><span class="eyebrow">${teach?'Virtual classroom':'Recall practice'}</span><span class="scope">${done+1} of ${total}</span></div><h2>${teach?(next?'A classmate has a question':'Teach the class'):esc(p.card.prompt||p.card.term)}</h2>
@@ -38,6 +38,7 @@ export class DeskLesson{
       p.draw();return;
     }
     if(this.working)return;
+    if(['record','transcribe'].includes(action)&&!p.voiceEnabled){this.working='';return;}
     if(action==='discard'){this.choose(null);return;}
     if(action==='record'&&this.recorder){this.recorder.stop();return;}
     const invoke=async(kind,fields)=>{

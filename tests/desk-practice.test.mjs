@@ -75,7 +75,7 @@ test('exact Guided Recall is free and a diagram synonym can receive correctable 
   assert.equal(calls[0][0],'submit_exact_recall');
   initial.session.method='diagram';initial.items[0].presentation='label';initial.cards[0].term='Cell membrane';initial.cards[0].answer='The boundary around a cell.';
   p.adopt(initial);p.optIn=true;p.image='blob:synthetic';
-  assert.match(p.render([],true),/data-meaning/);
+  assert.doesNotMatch(p.render([],true),/data-meaning/);
   p.input('cell membrane');await p.action('practice-check',{});assert.equal(calls[1][0],'submit_typed_study_attempt');
   p.adopt(initial);p.optIn=true;let paid=0;
   store.portal.client.functions.invoke=async()=>{paid++;return {data:{id:'label',status:'ready',advice:{verdict:'correct',feedback:'Both names identify the same structure.',evidence:'Cell membrane.'}}};};

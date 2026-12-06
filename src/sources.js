@@ -7,7 +7,7 @@ const field=(label,name,value='',tag='input')=>`<label>${label}${tag==='textarea
 
 // All extraction happens in a bounded local worker. A future provider supplies
 // the same sections/items contract; approval and canonical concept storage stay here.
-export function extractSource(file,config,{signal,onProgress=()=>{}}={}){
+export function extractSource(file,config,{signal,onProgress=()=>{},forStudy=false}={}){
  const photo=/^image\//.test(file.type);
  return new Promise((resolve,reject)=>{
   if(signal?.aborted){reject(new Error('Preparation stopped. Your original file is still saved.'));return;}
@@ -18,7 +18,7 @@ export function extractSource(file,config,{signal,onProgress=()=>{}}={}){
   const cancel=()=>stop(new Error('Preparation stopped. Your original file is still saved.'));
   const timer=setTimeout(()=>stop(new Error('Preparation took too long. Use a smaller, clearer file, or add concepts manually.')),photo?90000:30000);
   signal?.addEventListener('abort',cancel,{once:true});
-  worker.onmessage=({data})=>{if(stopped)return;if(data?.type==='source-progress'){onProgress(data);return;}if(data?.type==='source-result')stop(data.ok?null:new Error(data.error||'Text could not be read. Try again or add concepts manually.'),data.extraction);};
+  worker.onmessage=({data})=>{if(stopped)return;if(data?.type==='source-progress'){onProgress(data);return;}if(data?.type==='source-result'){const result=data.extraction;if(result&&!forStudy){delete result.aiSections;delete result.visualSections;delete result.omittedParts;}stop(data.ok?null:new Error(data.error||'Text could not be read. Try again or add concepts manually.'),result);}};
   worker.onerror=()=>stop(new Error('Text reading is unavailable in this browser. Try another browser or add concepts manually.'));
   file.arrayBuffer().then(bytes=>{if(stopped)return;const paths=photo?{workerPath:new URL(config.ocrWorkerUrl,location.href).href,corePath:new URL(config.ocrCorePath,location.href).href,langPath:new URL(config.ocrLangPath,location.href).href}:{pdfWorkerUrl:new URL(config.pdfWorkerUrl,location.href).href};worker.postMessage({bytes,name:file.name,mime:file.type,...paths},[bytes]);}).catch(stop);
  });

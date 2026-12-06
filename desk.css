@@ -67,3 +67,12 @@ button.mode-card { font:inherit; color:var(--ink); text-align:start; cursor:poin
 .desk-marker.current { outline: 3px solid var(--accent, #168568); }
 main:fullscreen { overflow: auto; background: var(--bg); }
 .desk-classroom-full main { position: fixed; inset: 0; z-index: 15; max-width: none; overflow: auto; background: var(--bg); }
+
+.desk-ai-notice { max-width:46ch; }
+.desk-ai-notice p,.desk-ai-notice .desk-consent { margin-block:16px; }
+
+.smart-import [data-file] { margin:16px 0; padding-top:16px; border-top:1px solid var(--line); }
+.smart-import [data-file] h3 { margin:0; font:600 17px/1.4 var(--sans); overflow-wrap:anywhere; }
+.smart-import [data-file] p { margin:6px 0; }
+.smart-import [data-file] summary { padding-block:6px; }
+.smart-import :is(textarea,blockquote) { overflow-wrap:anywhere; }
