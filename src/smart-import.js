@@ -1,3 +1,4 @@
+import {canUseAI} from './desk-ai-choice.js';
 import {mountTodaySetup} from './today-setup.js';
 import {materialPicker,materialTitle} from './material-picker.js';
 import {MAX_SOURCE_BYTES,excerptSections,suggestedAssessment,upcomingTests} from './import-context.js';
@@ -18,7 +19,7 @@ export class SmartImport {
     if(!this.active())return {};
     try{
       const access=this.access??=await (this.loading??=this.portal.rpc('smart_import_access',{p_student:this.student}));
-      if(this.active())this.portal.writtenFeedbackStudent=access.tester&&access.enabled?this.student:null;
+      if(this.active())this.portal.writtenFeedbackStudent=canUseAI(access)?this.student:null;
       return access;
     }
     catch{this.loading=null;return {};}

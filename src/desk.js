@@ -157,7 +157,13 @@ async function importService(active){
     basic=new SourcesWorkspace(options);
     smart=new DeskImport({...options,openBasic:(material,ctx)=>basic.open(material,ctx),onStart:startPractice});
     return smart;
-  })().catch(e=>{if(active.active())setupLoad=null;throw e;});
+  })().catch(e=>{
+    if(active.active())setupLoad=null;
+    if(/failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module/i.test(e.message)){
+      throw Error('The upload tools could not load. Check your connection, refresh Study Desk and choose your files again.');
+    }
+    throw e;
+  });
   return setupLoad;
 }
 async function submitSource(file){

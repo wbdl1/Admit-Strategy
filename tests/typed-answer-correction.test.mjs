@@ -20,18 +20,18 @@ test('typing form explicitly identifies actual input, while choice clicks do not
  try{const form={dataset:{studyForm:'response'},reportValidity:()=>true};await w.submit(s,{target:{closest:()=>form},preventDefault(){},stopPropagation(){}});assert.equal(args[2],'Different wording');assert.equal(args[4],true);}finally{globalThis.FormData=original;}
 });
 
-test('semantic feedback needs consent and confirmation, and exact answers stay local',async()=>{
+test('semantic feedback uses account authorization across sessions and exact answers stay local',async()=>{
  const portal={studentId:'owner',writtenFeedbackStudent:'owner',client:{auth:{getSession:async()=>({data:{session:{access_token:'fixture'}}})}}};
  const w=new StudyWorkspace({portal,config:{supabaseUrl:'https://example.invalid',publishableKey:'fixture'}});
  w.render=()=>{};
- const state=()=>{const s=setup();s.session.session.checking_mode='normal';s.meaningOptIn='s';return s;};
+ const state=()=>{const s=setup();s.session.session.checking_mode='normal';return s;};
  const original=globalThis.fetch;let dispatches=0,saves=[];
  globalThis.fetch=async()=>{dispatches++;return Response.json({id:'job',status:'ready',advice:{verdict:'uncertain',feedback:'Evidence is incomplete.',evidence:''}});};
  w.mutate=async(_s,name,args,done)=>{saves.push({name,args});done(result('knew'));};
  try{
   let s=state();await w.answer(s,null,card.answer,null,true);assert.equal(dispatches,0);
-  s=state();s.meaningOptIn=null;await w.answer(s,null,'Other words',null,true);assert.equal(dispatches,0);
-  s=state();await w.answer(s,null,'My phrasing',null,true);
+  s=state();portal.writtenFeedbackStudent=null;await w.answer(s,null,'Other words',null,true);assert.equal(dispatches,0);
+  s=state();portal.writtenFeedbackStudent='owner';assert.doesNotMatch(w.sessionMarkup(s),/name="meaning"/);await w.answer(s,null,'My phrasing',null,true);
   assert.equal(dispatches,1);assert.equal(saves.length,2);assert.match(w.sessionMarkup(s),/Unable to judge reliably/);
   await w.answer(s,'knew','My phrasing','i',true,s.meaning);
   assert.equal(saves.at(-1).name,'confirm_written_feedback');assert.equal(saves.at(-1).args.p_rating,'knew');assert.equal(dispatches,1);
