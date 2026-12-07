@@ -1,3 +1,4 @@
+import {askLauncher} from './desk-assistant.js';
 import {visualFigure} from './desk-coordinate-plot.js';
 import {mathResponse,missingContext,workedMath} from './question-quality.js';
 import {bar,btn,empty,esc,icon,route,tag} from '../preview/ui.js';
@@ -103,7 +104,7 @@ export class DeskPractice{
       inner=`<section class="question-panel"><header class="progress-head"><span>${flash?'Card':'Question'} ${done+1} of ${total}</span><span>${flash?'Active recall':choices.length?'Multiple choice':'Written response'}</span></header>${bar(done,total)}${answer}</section>`;
     if(this.jobId){const job=this.jobId;this.jobId=null;void this.run('smart_import_question_seen',{p_job:job,p_session:session.id}).catch(()=>{});}
     }
-    return `<div class="practice-wrap"><div class="focus-top">${back}${tag(course?.name||'Study')}</div><header class="practice-title"><div><p class="eyebrow">Practice session</p><h1>${esc(session.method.startsWith('quiz')?'Quiz':lessonNames[session.method]||methodNames[session.method])}</h1></div></header>${inner}<div class="save-note" role="status">${esc(this.problem||(this.busy?'Saving…':done+' '+(done===1?'answer':'answers')+' saved'))}</div>${this.pending&&!this.busy?btn('practice-retry','Retry save','secondary','flip'):''}</div>`;
+    return `<div class="practice-wrap"><div class="focus-top">${back}${tag(course?.name||'Study')}${eligible?askLauncher():''}</div><header class="practice-title"><div><p class="eyebrow">Practice session</p><h1>${esc(session.method.startsWith('quiz')?'Quiz':lessonNames[session.method]||methodNames[session.method])}</h1></div></header>${inner}<div class="save-note" role="status">${esc(this.problem||(this.busy?'Saving…':done+' '+(done===1?'answer':'answers')+' saved'))}</div>${this.pending&&!this.busy?btn('practice-retry','Retry save','secondary','flip'):''}</div>`;
   }
   async action(action,d){
     if(!this.active()||this.busy)return;

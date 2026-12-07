@@ -1,3 +1,4 @@
+import {createDeskAssistant,askLauncher} from './desk-assistant.js';
 import {aiChoices,canUseAI,deskNotice} from './desk-ai-choice.js';
 import {methods,studioView} from './desk-studio.js';
 import {rememberDeskRoute} from './desk-entry.js';
@@ -27,13 +28,49 @@ const portalHref='portal.html';
 let actor=null,identity=null,store=null,uploads=null,authVersion=0,renderVersion=0,context={},selectedUnit='',lastRoute='',timer,themeVersion=0;
 let practice,smart,basic,setupLoad,accessLoad,overviewLoad,flow={goal:'',notes:''};
 const theme=window.AdmitAppearance;
+function assistantContext(){
+  if(!store?.active()||!store.canEdit)return null;
+  const page=(location.hash.slice(1)||'today').split('/')[0],studying=page==='practice';
+  return {store,label:context.unit?.name||context.exam?.name||context.course?.name||'Study desk',
+    scope:{page,class:studying?practice?.session?.session.class_id:context.course?.id,unit:studying?null:context.unit?.id,
+      exam:studying?null:context.exam?.id,item:studying?(practice?.feedback?.id||practice?.item?.id):null}};
+}
+async function commitAssistant(c,id,rpc){
+  const saved=await c.store.portal.rpc(rpc,{p_job:id});c.store.assertOpen();
+  c.store.invalidate('classes','study_units','review_cards','assessments','study_unit_assessments');overviewLoad=null;
+  if(!location.hash.startsWith('#practice/'))await render();
+  return saved;
+}
+const assistant=createDeskAssistant({current:assistantContext,
+  async request(c,action,message,request,proactive){
+    const accessState=await access(c.store);c.store.assertOpen();
+    if(!canUseAI(accessState)||accessState.review_each_upload)throw Error('Ask AI requires an authorized owner workspace and current AI study permission.');
+    const {data,error}=await c.store.portal.client.functions.invoke('smart-import',{body:{action,message,request,proactive,scope:c.scope,student:c.store.student.id,deidentified:true}});
+    c.store.assertOpen();
+    if(error){const out=await error.context?.json?.().catch(()=>null);throw Error(out?.error||'Could not reach Ask AI. You can retry your message.');}
+    return data;
+  },
+  confirm:(c,id)=>commitAssistant(c,id,'confirm_desk_assistant'),undo:(c,id)=>commitAssistant(c,id,'undo_desk_assistant'),
+  async launch(c,a){
+    let cards=null;
+    if(a.method==='weak'){
+      cards=(await c.store.rows('review_cards',a.class_id)).filter(r=>r.unit_id===a.unit_id&&['missed','partly'].includes(r.last_rating)).slice(0,20).map(r=>r.id);
+      if(!cards.length)throw Error('No missed or partly recalled items in this unit yet.');
+    }
+    c.store.assertOpen();await startPractice({classId:a.class_id,unitId:a.unit_id,assessmentId:a.assessment_id,method:a.method==='weak'?'learn':a.method,cards});
+  }
+});
+document.addEventListener('keydown',e=>{
+  if(e.altKey&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&e.code==='KeyA'&&!e.repeat&&!e.isComposing&&!dialog.open&&store?.canEdit){e.preventDefault();assistant.open();}
+  if(e.key==='Escape'&&document.querySelector('#ask-panel[open]'))assistant.close();
+});
 function toast(text){
   const target=document.querySelector('#toast');target.textContent=text;target.classList.add('show');
   clearTimeout(timer);timer=setTimeout(()=>target.classList.remove('show'),3500);
 }
 function closeDialog(){dialog.oncancel=null;if(dialog.open)dialog.close();dialog.replaceChildren();}
 function clearWorkspace(){
-  ++authVersion;++renderVersion;++themeVersion;
+  ++authVersion;++renderVersion;++themeVersion;assistant.close();
   practice?.dispose();smart?.dispose();basic?.dispose();smart=basic=practice=setupLoad=accessLoad=overviewLoad=null;flow={goal:'',notes:''};
   if(uploads)for(const job of uploads.jobs.values())uploads.pause(job.id);
   store=null;uploads=null;actor=null;identity=null;context={};selectedUnit='';lastRoute='';
@@ -96,7 +133,7 @@ function shell(section){
   const nav=([id,label,g])=>`<a href="#${id}" class="nav-link${section===id?' active':''}" ${section===id?'aria-current="page"':''}>${icon(g,19)}<span>${label}</span></a>`;
   const links=routes.slice(0,4).map(nav).join('');
   document.querySelector('#sidebar').innerHTML=`<a class="brand" href="#today"><span class="brandmark"><i></i><i></i><i></i></span><span>Admit Strategy</span></a><button class="drawer-close" data-do="drawer" aria-label="Close menu">${icon('close')}</button><nav aria-label="Workspace"><div class="nav-group"><span>Workspace</span>${links}</div><div class="nav-group"><span>Practice</span>${routes.slice(4).map(nav).join('')}</div></nav><div class="sidebar-foot"><button class="nav-link" data-do="account">${icon('today',18)} Account</button><div class="profile"><span class="avatar">${esc(Array.from(identity||'S')[0])}</span><span><b>${esc(identity||'Student')}</b><small>Student workspace</small></span></div></div>`;
-  document.querySelector('#topbar').innerHTML=`<div class="crumb"><button class="mobile-menu" data-do="drawer" aria-label="Open navigation">${icon('menu')}</button>${icon('book',16)}<span class="crumb-workspace">Workspace</span><span class="crumb-brand">Admit Strategy</span><i>/</i><strong>${routes.find(r=>r[0]===section)?.[1]||'Classes'}</strong></div><button class="icon-button" data-do="theme" aria-label="Appearance">${icon(document.documentElement.dataset.theme==='dark'?'moon':'sun',17)}</button>`;
+  document.querySelector('#topbar').innerHTML=`<div class="crumb"><button class="mobile-menu" data-do="drawer" aria-label="Open navigation">${icon('menu')}</button>${icon('book',16)}<span class="crumb-workspace">Workspace</span><span class="crumb-brand">Admit Strategy</span><i>/</i><strong>${routes.find(r=>r[0]===section)?.[1]||'Classes'}</strong></div><div class="top-actions">${store?.canEdit?askLauncher():''}<button class="icon-button" data-do="theme" aria-label="Appearance">${icon(document.documentElement.dataset.theme==='dark'?'moon':'sun',17)}</button></div>`;
   document.querySelector('#mobile-nav').innerHTML=[routes[0],routes[1],routes[4]].map(nav).join('')+`<button class="nav-link" data-do="drawer">${icon('menu',19)}<span>More</span></button>`;
 }
 function access(active){
@@ -112,7 +149,7 @@ function overview(active){
 }
 function renderPractice(){
   if(!practice||practice.session?.session?.id!==location.hash.split('/')[1])return;
-  main.innerHTML=practice.render(context.classes||[],context.eligible);renderArt(main);
+  assistant.update();main.innerHTML=practice.render(context.classes||[],context.eligible);renderArt(main);
 }
 async function startPractice(request){
   const active=store;
@@ -252,7 +289,7 @@ async function render(){
     else if(section==='assessments')content=examsView(ctx);
     else{ctx.units=await active.rows('study_units');content=classesView(ctx);}
     if(version!==renderVersion||!active.active())return;
-    context=ctx;main.innerHTML=content;renderArt(main);if(changed)main.focus({preventScroll:true});
+    context=ctx;assistant.update();main.innerHTML=content;renderArt(main);if(changed)main.focus({preventScroll:true});
     if(view==='today'&&ctx.write&&ctx.onboarding&&!dialog.open&&active.offeredNotice!==deskNotice){
       active.offeredNotice=deskNotice;dialog.innerHTML=aiChoices(ctx.onboarding);dialog.showModal();
     }
@@ -321,6 +358,7 @@ document.addEventListener('click',async event=>{
   const el=event.target.closest('[data-do]');if(!el||!store)return;
   const d=el.dataset,active=store;
   try{
+    if(d.do==='ask-ai'){await assistant.open();return;}
     if(d.do==='drawer')document.body.classList.toggle('drawer-open');
     if(d.do==='retry')await render();
     if(d.do==='unit')location.hash=location.hash.split('/').slice(0,2).join('/')+'/'+d.id;
@@ -494,5 +532,5 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&practice?.lesson.focused){practice.lesson.focused=false;document.body.classList.remove('desk-classroom-full');renderPractice();}});
 window.addEventListener('pagehide',()=>practice?.lesson.leave());
-window.addEventListener('hashchange',()=>{practice?.lesson.leave();closeDialog();render();});
+window.addEventListener('hashchange',()=>{assistant.close();practice?.lesson.leave();closeDialog();render();});
 window.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('drawer-open');});
