@@ -4,8 +4,13 @@ const numberList=/[-+]?\d+(?:\.\d+)?(?:\s*[,;]\s*[-+]?\d+(?:\.\d+)?){2,}/;
 export function missingContext(question){
   const text=String(question||'').trim();
   if(!text)return true;
+  if(/^what (?:can|could|does|did|would) (?:a|one|the) (?:single |brief |first )?(?:visit|observation|result|experiment|measurement|study) (?:not )?(?:show|prove|establish|demonstrate|tell us|suggest|indicate)[?.!]*$/i.test(text))return true;
   // Display choice also depends on the analytical goal. A list alone cannot settle it.
-  if(/dot\s*plot/i.test(text)&&/histogram/i.test(text)&&/best|better|should|would|choose/i.test(text))return true;
+  if(/dot\s*plot/i.test(text)&&/histogram/i.test(text)&&/best|better|should|would|choose/i.test(text)){
+    const individual=/individual (?:values|observations|measurements)|each original value/i.test(text);
+    const grouped=/frequenc(?:y|ies) (?:across|in|by) (?:equal )?(?:intervals|bins)|counts (?:per|by) interval/i.test(text);
+    if(individual===grouped)return true;
+  }
   if(/\b(?:find|solve for|determine|what is)\s+(?:the value of\s+)?[xy]\s*[?.!:]?$/i.test(text)&&!/[=<>]/.test(text))return true;
   if(/^(?:what|why|how) (?:is|does|did|would|was) (?:this|that|it)\b/i.test(text))return true;
   if(!referent.test(text))return false;
