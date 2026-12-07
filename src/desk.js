@@ -176,7 +176,7 @@ async function submitSource(file){
     active.assertOpen();
     const {subject,assessment}=setupContext(flow.goal,ctx.classes||[],ctx.exams||[]);
     const confirmed=ctx.course?null:flow.confirmedExam;
-    await service.launch({classId:ctx.course?.id||confirmed?.class_id||(!ctx.course&&flow.savedPlan?.class_id)||undefined,assessmentId:ctx.exam?.id||confirmed?.id,unitName:ctx.unit?.name||(!ctx.course&&flow.savedPlan?.unit)||undefined,suggestedClassId:ctx.course?undefined:subject?.id,suggestedAssessmentId:ctx.course?undefined:assessment?.id},file);
+    await service.launch({classId:ctx.course?.id||confirmed?.class_id||(!ctx.course&&flow.savedPlan?.class_id)||undefined,assessmentId:ctx.exam?.id||confirmed?.id,unitName:ctx.importUnit?.name||(!ctx.course&&flow.savedPlan?.unit)||undefined,suggestedClassId:ctx.course?undefined:subject?.id,suggestedAssessmentId:ctx.course?undefined:assessment?.id},file);
     if(active.active()){active.invalidate('study_materials');accessLoad=null;}
   }finally{active.importOpening=false;}
 }
@@ -242,7 +242,8 @@ async function render(){
         const [units,cards,materials,links,a,diagrams]=await Promise.all([active.rows('study_units',course.id),active.rows('review_cards',course.id),active.rows('study_materials',course.id),exam?active.rows('study_unit_assessments',course.id):[],access(active),active.rows('study_diagrams',course.id)]);
         Object.assign(ctx,{course,exam,units,cards,materials,links,diagrams,eligible:ctx.write&&canUseAI(a),unitId:selectedUnit});
         const visible=exam?units.filter(u=>links.some(l=>l.unit_id===u.id&&l.assessment_id===exam.id)):units;
-        ctx.unit=visible.find(u=>u.id===selectedUnit)||(selectedUnit==='unfiled'&&cards.some(c=>!c.unit_id)?null:visible[0]);
+        ctx.importUnit=visible.find(u=>u.id===selectedUnit)||(exam&&visible.length===1?visible[0]:null);
+        ctx.unit=ctx.importUnit||(selectedUnit==='unfiled'&&cards.some(c=>!c.unit_id)?null:visible[0]);
         content=classView(ctx);
       }
     }else if(view==='weak'||view==='boxes'){
@@ -343,7 +344,7 @@ document.addEventListener('click',async event=>{
     if(d.do==='edit')edit(d.table,d.id);
     if(d.do==='upload'){
       const a=await access(active);if(!active.active())return;
-      if(canUseAI(a)){const s=await importService(active);await s.launch({classId:context.course?.id,assessmentId:context.exam?.id,unitName:context.unit?.name});}
+      if(canUseAI(a)){const s=await importService(active);await s.launch({classId:context.course?.id,assessmentId:context.exam?.id,unitName:context.importUnit?.name});}
       else addFile();
     }
     if(d.do==='paste-notes'){flow.notes=flow.goal;flow.ask='What notes should we prepare?';await render();document.querySelector('#desk-notes')?.focus();}
