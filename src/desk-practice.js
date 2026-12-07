@@ -1,4 +1,4 @@
-import {coordinatePlot} from './desk-coordinate-plot.js';
+import {visualFigure} from './desk-coordinate-plot.js';
 import {mathResponse,missingContext,workedMath} from './question-quality.js';
 import {bar,btn,empty,esc,icon,route,tag} from '../preview/ui.js';
 import {answerChoices,latestConceptOutcomes,methodNames} from './study-methods.js';
@@ -96,8 +96,9 @@ export class DeskPractice{
     }else{
       const choices=item.presentation==='choice'?answerChoices(card,st.cards,item.id):[];
       const flash=item.presentation==='flashcard',response=this.drafts.get('response-'+item.id)?.response||'';
+      const exercise=workedMath(card.prompt||card.term);
       const answer=flash?`<button class="flashcard ${this.flipped?'flipped':''}" data-do="practice-flip" aria-pressed="${!!this.flipped}"><span class="eyebrow">${this.flipped?'Answer':'Question'}</span><strong>${esc(this.flipped?card.answer:card.prompt||card.term)}</strong><small>${icon('flip',16)} Flip card</small></button>${this.flipped?`<div class="rate"><span>How did you do?</span>${['missed','partly','knew'].map((r,i)=>btn('practice-rate',['Again','Almost','Got it'][i],i===2?'primary':'secondary','',`data-rating="${r}" ${disabled}`)).join('')}</div>`:'<p class="hint">Recall the answer, then flip the card.</p>'}`:
-        `<h2 class="question">${esc(card.prompt||card.term)}</h2>${coordinatePlot(workedMath(card.prompt||card.term)?.points)}${choices.length?`<div class="choices">${choices.map((c,i)=>`<button class="choice ${i===this.choice?'chosen':''}" data-do="practice-choice" data-index="${i}" aria-pressed="${i===this.choice}" ${disabled}><span>${'ABCD'[i]}</span>${esc(c)}</button>`).join('')}</div>`:`<label class="field-label" for="desk-answer">Your answer</label><textarea id="desk-answer" rows="3" maxlength="4000" ${this.advice?'readonly':disabled} placeholder="Explain it in your own words…">${esc(response)}</textarea>`}
+        `<h2 class="question">${esc(exercise?.question||card.prompt||card.term)}</h2>${visualFigure(exercise,esc)}${choices.length?`<div class="choices">${choices.map((c,i)=>`<button class="choice ${i===this.choice?'chosen':''}" data-do="practice-choice" data-index="${i}" aria-pressed="${i===this.choice}" ${disabled}><span>${'ABCD'[i]}</span>${esc(c)}</button>`).join('')}</div>`:`<label class="field-label" for="desk-answer">Your answer</label><textarea id="desk-answer" rows="3" maxlength="4000" ${this.advice?'readonly':disabled} placeholder="Explain it in your own words…">${esc(response)}</textarea>`}
         ${this.advice?compare:`<footer class="question-foot"><span>${icon('book',16)} ${esc(course?.name||'Class')}</span>${btn('practice-check','Check answer','primary','arrow',disabled||(choices.length&&this.choice==null?'disabled':''))}</footer>`}`;
       inner=`<section class="question-panel"><header class="progress-head"><span>${flash?'Card':'Question'} ${done+1} of ${total}</span><span>${flash?'Active recall':choices.length?'Multiple choice':'Written response'}</span></header>${bar(done,total)}${answer}</section>`;
     if(this.jobId){const job=this.jobId;this.jobId=null;void this.run('smart_import_question_seen',{p_job:job,p_session:session.id}).catch(()=>{});}

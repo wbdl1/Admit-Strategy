@@ -80,3 +80,10 @@ main:fullscreen { overflow: auto; background: var(--bg); }
 .desk-coordinates { width:min(100%,360px); margin:16px 0; padding:8px; background:var(--soft); border-radius:12px; }
 .desk-coordinates svg { display:block; width:100%; }
 .desk-coordinates text { fill:var(--ink); font:11px var(--sans); }
+.desk-flow,.desk-readings { margin:16px 0; padding:12px 16px; background:var(--soft); border-radius:12px; }
+.desk-flow figcaption,.desk-readings figcaption { color:var(--ink); font-weight:600; }
+.desk-flow ol { display:flex; flex-wrap:wrap; list-style:none; gap:8px; padding:0; margin:8px 0 0; }
+.desk-flow li + li::before { content:'→'; color:var(--accent-ink); margin-right:8px; }
+.desk-readings details { font-size:14px; }
+.desk-readings table { width:100%; text-align:start; margin:8px 0; }
+.desk-readings th { text-align:start; }

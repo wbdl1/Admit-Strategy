@@ -35,7 +35,62 @@ const coord='\\(\\s*(-?\\d{1,2})\\s*,\\s*(-?\\d{1,2})\\s*\\)';
 const pointsLine=new RegExp('^(?:points|coordinates)\\s*:\\s*'+coord+'\\s*(?:and|;)\\s*'+coord+'\\.?$','i');
 const slopePrompt=new RegExp('^A line passes through '+coord+' and '+coord+'\\. What is its slope\\?$');
 const showEq=(a,b,c)=>(a===1?'':a===-1?'-':a)+'x '+(b<0?'−':'+')+' '+Math.abs(b)+' = '+c;
+// Canonical prompts carry the readings or arrows so they also work in text-only study modes.
+const chartStem=/^(Line graph|Bar chart): ([^|;=]+?) \| ([^|;=]+?) — (.+)\. Which label has the highest reading\?$/u;
+const flowStem=/^Flow: (.+)\. What comes immediately after (.+)\?$/u;
+const validLabel=s=>s.length<=50&&/^[\p{L}\p{N}][\p{L}\p{N} .,:/%()°³²–−_-]*$/u.test(s);
+function chartReadings(rows,separator){
+  const points=[];
+  for(const row of rows){
+    const parts=row.split(separator);
+    if(parts.length!==2||!validLabel(parts[0])||! /^-?\d{1,8}(?:\.\d{1,6})?$/.test(parts[1]))return null;
+    points.push([parts[0],Number(parts[1])]);
+  }
+  if(points.length<2||new Set(points.map(p=>p[0].toLowerCase())).size!==points.length)return null;
+  return points;
+}
+export function visualExercise(term){
+  const chart=chartStem.exec(term);
+  if(chart){
+    const [,type,x,y,rows]=chart,points=chartReadings(rows.split('; '),'=');
+    if(!validLabel(x)||!validLabel(y)||!points||points.length>8)return null;
+    const peak=Math.max(...points.map(p=>p[1])),matches=points.filter(p=>p[1]===peak);
+    if(matches.length!==1)return null;
+    return {type,x,y,points,question:'Which label has the highest reading?',answer:matches[0][0],alternatives:[],
+      steps:'Compare the '+y+' readings. The highest is '+peak+', at '+matches[0][0]+'.'};
+  }
+  const flow=flowStem.exec(term);
+  if(!flow)return null;
+  const labels=flow[1].split(' → '),i=labels.indexOf(flow[2]);
+  if(labels.length<2||labels.length>8||labels.some(s=>!validLabel(s))||new Set(labels).size!==labels.length||i<0||i+1>=labels.length)return null;
+  return {type:'Flow',labels,question:'What comes immediately after '+labels[i]+'?',answer:labels[i+1],alternatives:[],
+    steps:'Follow the outgoing arrow from '+labels[i]+'. Its arrowhead points to '+labels[i+1]+'.'};
+}
+function visualSource(text){
+  const lines=text.split('\n');
+  if(/^(Line graph|Bar chart): /.test(lines[0])){
+    const type=lines[0].split(':')[0],start=lines[1]?.startsWith('Series: ')?2:1;
+    const axes=lines[start]?.split(' | '),rows=lines.slice(start+1);
+    if(axes?.length!==2||!axes.every(validLabel)||!chartReadings(rows,' | '))return null;
+    return {term:type+': '+axes.join(' | ')+' — '+rows.map(r=>r.replace(' | ','=')).join('; ')+'. Which label has the highest reading?',target:'Interpret a labelled '+type.toLowerCase()};
+  }
+  if(lines[0]!=='Directed connections'||lines.length<2||lines.length>8)return null;
+  const next=new Map(),incoming=new Set();
+  for(const row of lines.slice(1)){
+    const edge=row.split(' → ');
+    if(edge.length!==2||!edge.every(validLabel)||next.has(edge[0])||incoming.has(edge[1]))return null;
+    next.set(edge[0],edge[1]);incoming.add(edge[1]);
+  }
+  const starts=[...next.keys()].filter(s=>!incoming.has(s));
+  if(starts.length!==1)return null;
+  const labels=[starts[0]];
+  while(next.has(labels.at(-1))&&labels.length<=next.size)labels.push(next.get(labels.at(-1)));
+  if(labels.length!==next.size+1||new Set(labels).size!==labels.length)return null;
+  return {term:'Flow: '+labels.join(' → ')+'. What comes immediately after '+labels.at(-2)+'?',target:'Trace a directed relationship'};
+}
+
 export function workedMath(prompt){
+  const visual=visualExercise(prompt);if(visual)return visual;
   const eq=prompt.match(/^Solve for x:\s*(.+?)\.?$/i);
   if(eq){const v=linear(eq[1]);if(!v)return null;
     const {a,b,c,x}=v;
@@ -74,6 +129,8 @@ export function sourceMath(sections){
     seen.add(term);items.push({kind:'application',target,term,answer:solution.answer,alternatives:solution.alternatives,distractors:[],section,evidence,basis:'new_practice'});
   };
   for(const [section,s] of sections.entries()){
+    const visual=visualSource(s.text);
+    if(visual)add(visual.term,section,s.text,visual.target);
     const lines=s.text.split(/\r?\n/);
     for(const [i,raw] of lines.entries()){
       const line=raw.trim(),l=linear(line.replace(/^(?:\d{1,2}[.)]\s+|(?:solve(?: for x)?|equation):\s*)/i,'').replace(/[.?]$/,''));

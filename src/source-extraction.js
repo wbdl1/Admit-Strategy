@@ -1,4 +1,5 @@
 import {unzipSync,strFromU8} from 'fflate';
+import {officeVisuals} from './source-visuals.js';
 export const SOURCE_TEXT_LIMIT=500000;
 import {explicitPairs,isPairHeader} from './source-pairs.js';
 export {explicitPairs} from './source-pairs.js';
@@ -33,20 +34,21 @@ function officeTables(xml,prefix,locator){
  return {tablePairs:pairs,pairText:officeParagraphs(pairXml+xml.slice(previous),prefix)};
 }
 export function extractOffice(bytes,extension){
- let total=0,count=0;const omitted=new Set();
+ let total=0,count=0,parts=0;const omitted=new Set();
+ const main=name=>extension==='docx'?name==='word/document.xml':/^ppt\/slides\/slide\d+\.xml$/.test(name);
  const files=unzipSync(bytes,{filter:file=>{
-  const selected=extension==='docx'?file.name==='word/document.xml':/^ppt\/slides\/slide\d+\.xml$/.test(file.name);
+  const selected=main(file.name)||(extension==='docx'?/^word\/(?:charts\/chart\d+\.xml|_rels\/document\.xml\.rels)$/:/^ppt\/(?:charts\/chart\d+\.xml|slides\/_rels\/slide\d+\.xml\.rels)$/).test(file.name);
   if(!selected){
    if(/^word\/(?:footnotes|endnotes|header\d+|footer\d+)\.xml$/.test(file.name))omitted.add('headers, footers or notes');
    if(/^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(file.name))omitted.add('speaker notes');
-   if(/^(?:word|ppt)\/(?:charts|embeddings)\//.test(file.name))omitted.add('embedded charts or files');
+   if(/^(?:word|ppt)\/embeddings\//.test(file.name)&&!file.name.endsWith('.xlsx'))omitted.add('embedded files');
    return false;
   }
-  total+=file.originalSize;count++;
-  if(total>10*1024*1024||count>200)throw new Error('This document is too large to prepare here. Split it into smaller files.');
+  total+=file.originalSize;parts++;if(main(file.name))count++;
+  if(total>10*1024*1024||count>200||parts>600)throw new Error('This document is too large to prepare here. Split it into smaller files.');
   return true;
  }});
- return Object.entries(files).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})).map(([name,data])=>{
+ return Object.entries(files).filter(([name])=>main(name)).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})).map(([name,data])=>{
   const locator=extension==='docx'?'Document':'Slide '+name.match(/slide(\d+)/)[1],prefix=extension==='docx'?'w':'a',xml=strFromU8(data);
   const text=officeParagraphs(xml,prefix);
   const table=prefix==='w'?'w':'a';
@@ -56,11 +58,16 @@ export function extractOffice(bytes,extension){
    const joined=cells.map(c=>officeParagraphs(c[1],prefix).replace(/\n/g,' ')).join(' | ').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
    return '<'+prefix+':p><'+prefix+':t>'+joined+'</'+prefix+':t></'+prefix+':p>';
   });
-  return {locator,text,studyText:officeParagraphs(forStudy,prefix),visual:/<(?:w:drawing|p:pic|a:blip|v:imagedata|c:chart)\b/.test(xml),omitted:[...omitted],...officeTables(xml,prefix,locator)};
+  const visuals=officeVisuals(name,xml,files);
+  const studyText=officeParagraphs(forStudy,prefix);
+  const diagrams=visuals.texts.map((text,i)=>({locator:locator+' · visual '+(i+1),text}));
+  const visual=/<(?:p:pic|a:blip|v:imagedata|dgm:relIds|p:oleObj|w:object|wps:wsp|a:custGeom)\b/.test(xml)||
+    ((xml.match(/<w:drawing\b/g)||[]).length>visuals.charts)||/<a:prstGeom\b[^>]*\bprst="(?:[^"]*[Aa]rrow[^"]*|line)"/.test(xml)&&!/<p:cxnSp\b/.test(xml);
+  return {locator,text,studyText,visual,diagrams,omitted:[...omitted,...visuals.issues.map(issue=>locator+' contains '+issue)],...officeTables(xml,prefix,locator)};
  });
 }
 export function finishExtraction(sections,note='',csv=false){
- if(sections.reduce((n,s)=>n+s.text.length,0)>SOURCE_TEXT_LIMIT)throw new Error('This source has too much text. Split it into smaller files.');
+ if(sections.reduce((n,s)=>n+Math.max(s.text.length,s.studyText?.length||0)+(s.diagrams||[]).reduce((sum,d)=>sum+d.text.length,0),0)>SOURCE_TEXT_LIMIT)throw new Error('This source has too much text. Split it into smaller files.');
  const items=explicitPairs(sections,{csv});
- return {method:'explicit_pairs_v1',aiSections:sections.map(s=>({locator:s.locator,text:s.studyText??s.text})),visualSections:sections.filter(s=>s.visual).map(s=>s.locator),omittedParts:[...new Set(sections.flatMap(s=>s.omitted||[]))],sections:sections.map(({locator,text})=>({locator,text})),items,note:note||(sections.some(s=>s.text.trim())?'Text extracted. Suggestions use explicit term–answer pairs, including clearly labeled two-column tables; they do not identify importance or understand the document. Review every suggestion.':'No readable text was found. Scanned pages and images need you to add concepts or create a Model. No OCR or AI is used.')};
+ return {method:'explicit_pairs_v1',aiSections:sections.flatMap(s=>[...(s.studyText||s.text||!s.diagrams?.length?[{locator:s.locator,text:s.studyText??s.text}]:[]),...(s.diagrams||[])]),visualSections:sections.filter(s=>s.visual).map(s=>s.locator),omittedParts:[...new Set(sections.flatMap(s=>s.omitted||[]))],sections:sections.map(({locator,text})=>({locator,text})),items,note:note||(sections.some(s=>s.text.trim())?'Text extracted. Suggestions use explicit term–answer pairs, including clearly labeled two-column tables; they do not identify importance or understand the document. Review every suggestion.':'No readable text was found. Scanned pages and images need you to add concepts or create a Model. No OCR or AI is used.')};
 }
