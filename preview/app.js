@@ -17,7 +17,7 @@ const emit=(message)=>{const toast=document.querySelector('#toast');toast.textCo
 const navigate=path=>{if(location.hash.slice(1)===path){draw();return;}location.hash=path;};
 const practice=createPractice(service,draw,navigate);
 const workspace=createWorkspace(service,draw,navigate,(...args)=>practice.start(...args),scenarios);
-const help=mountHelp(()=>{const [view,id]=(location.hash.slice(1)||'today').split('/');return helpContext(service,practice.current,view,id);});
+const help=mountHelp(()=>{const [view,id]=(location.hash.slice(1)||'today').split('/');return helpContext(service,practice.current,view,id,workspace.selectedUnit);});
 const brand=`<a class="brand" href="#today" aria-label="Admit Strategy Today"><span class="brandmark"><i></i><i></i><i></i></span><span>Admit Strategy</span></a>`;
 const navLink=([id,title,g],selected)=>`<a href="#${id}" class="nav-link ${id===selected?'active':''}" ${id===selected?'aria-current="page"':''}>${icon(g,19)}<span>${title}</span></a>`;
 function navigation(view){

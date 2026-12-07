@@ -28,7 +28,7 @@ const lessons={
  ]
 };
 const seedCards=()=>courses.flatMap(c=>lessons[c.id].map(([term,prompt,answer,wrong,reason,alias,positive,misconception],i)=>({
- id:c.id+'-'+i,class_id:c.id,unit_id:c.id+'-unit',term,prompt,answer,wrong,reason,accepted_answers:[alias],positive,misconception,
+ id:c.id+'-'+i,example_id:c.id+'-'+i,class_id:c.id,unit_id:c.id+'-unit',term,prompt,answer,wrong,reason,accepted_answers:[alias],positive,misconception,
  box:[1,2,3,4][i],last_rating:i===0?'missed':i===1?'partly':'knew',next_review:i<2?TODAY:'2026-10-17'
 })));
 export const displayDate=date=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
@@ -76,7 +76,7 @@ export class PreviewService{
   this.units=this.classes.map(c=>({id:c.id+'-unit',class_id:c.id,name:c.unit}));
   this.cards=empty?[]:seedCards();
   this.assessments=empty?[]:[assessment('bio-exam','bio','Cell transport summative','2026-10-16'),assessment('geo-exam','geo','River landscapes quiz','2026-10-20'),assessment('spa-exam','spa','Café conversation','2026-10-22')];
-  this.materials=this.classes.map(c=>({id:c.id+'-file',class_id:c.id,title:c.source}));
+  this.materials=this.classes.map(c=>({id:c.id+'-file',class_id:c.id,unit_id:c.id+'-unit',title:c.source}));
   this.attempts=[];this.sessions=[];this.proposals=new Map();this.receipts=new Map();
   this.history=empty?[0,0,0,0,0,0,0]:[3,0,5,2,4,0,0];
  }
@@ -107,8 +107,8 @@ export class PreviewService{
    if(!card){card={...origin.find(c=>c.id===item.cardId),id:crypto.randomUUID(),class_id:course.id,unit_id:unit.id,last_rating:null,box:1};this.cards.push(card);}
    ids.push(card.id);
   }
-  let material=this.materials.find(m=>m.class_id===course.id&&m.title===draft.fileName);
-  if(!material){material={id:crypto.randomUUID(),class_id:course.id,title:draft.fileName};this.materials.push(material);}
+  let material=this.materials.find(m=>m.class_id===course.id&&m.unit_id===unit.id&&m.title===draft.fileName);
+  if(!material){material={id:crypto.randomUUID(),class_id:course.id,unit_id:unit.id,title:draft.fileName};this.materials.push(material);}
   const result={class:course,unit_id:unit.id,assessment_id:exam.id,material,cards:ids};this.receipts.set(p_job,result);return result;
  }
  start({p_class_id,p_method,p_card_ids}){
