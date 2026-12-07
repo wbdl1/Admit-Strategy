@@ -114,7 +114,7 @@ body.focused .top-actions .ask-launch { display:none; }
 @keyframes ask-enter { from { opacity:0; transform:translateX(8px); } to { opacity:1; transform:translateX(0); }}
 @media(prefers-reduced-motion:reduce){#ask-panel[open] { animation:none; }}
 
-body.wide-ask { --ask-width:min(490px,40vw); }
+body.wide-ask { --ask-width:min(var(--ask-wide,440px),45vw); }
 #ask-panel form textarea { resize:vertical; max-height:8rem; }
 #ask-panel [data-thread] p { margin:0 0 6px; white-space:pre-wrap; }
 #ask-panel .ask-proposal { margin:12px 0; padding:12px 16px; background:var(--soft); border-radius:12px; }
@@ -128,3 +128,8 @@ body.wide-ask { --ask-width:min(490px,40vw); }
 .unit-invitation small { margin-bottom:4px; color:var(--accent-ink); font:600 12px var(--sans); }
 .unit-invitation strong { font:500 16px/1.45 var(--sans); }
 .unit-invitation .ask-emblem { flex:none; }
+
+#ask-panel [data-prompts] { display:flex; flex-wrap:wrap; gap:8px; }
+#ask-panel .ask-size:not([hidden]) { display:flex; align-items:center; gap:12px; margin:8px 24px; font-size:12px; color:var(--muted); }
+#ask-panel .ask-size input { flex:1; min-width:0; }
+@media(max-width:860px){ #ask-panel .ask-size:not([hidden]) { display:none; } }

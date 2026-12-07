@@ -11,7 +11,7 @@ const actionLabel={add_term:'Add term',edit_term:'Save explanation',practice_que
 
 export function createDeskAssistant({current,request,confirm,launch,undo}){
   const panel=document.createElement('dialog');panel.id='ask-panel';panel.setAttribute('aria-labelledby','ask-title');
-  panel.innerHTML='<header><span class="ask-emblem">'+icon('spark',22)+'</span><div><h2 id="ask-title">Ask AI</h2><small data-unit></small></div><button type="button" class="icon-button ask-expand" aria-label="Expand panel" aria-pressed="false">↔</button><button class="icon-button" type="button" data-close aria-label="Close assistant">'+icon('close',18)+'</button></header><div class="ask-scroll"><div data-thread role="log" aria-live="polite"></div><p role="status" data-status></p></div><form><label class="sr" for="ask-message">Message to Ask AI</label><textarea id="ask-message" rows="2" maxlength="1000" placeholder="Ask about this unit…"></textarea><button class="send" aria-label="Send message">'+icon('send',17)+'</button></form>';
+  panel.innerHTML='<header><span class="ask-emblem">'+icon('spark',22)+'</span><div><h2 id="ask-title">Ask AI</h2><small data-unit></small></div><button type="button" class="icon-button ask-expand" aria-label="Expand panel" aria-pressed="false">↔</button><button class="icon-button" type="button" data-close aria-label="Close assistant">'+icon('close',18)+'</button></header><label class="ask-size" hidden>Panel width <input type="range" min="320" max="560" step="20" value="440"></label><div class="ask-scroll"><div data-thread role="log" aria-live="polite"></div><div data-prompts></div><p role="status" data-status></p></div><form><label class="sr" for="ask-message">Message to Ask AI</label><textarea id="ask-message" rows="2" maxlength="1000" placeholder="Ask about this unit…"></textarea><button class="send" aria-label="Send message">'+icon('send',17)+'</button></form>';
   document.body.append(panel);
   const thread=panel.querySelector('[data-thread]'),status=panel.querySelector('[data-status]'),input=panel.querySelector('textarea');
   let scopeKey='',version=0,turns=[],busy=false,opener,retry=null;
@@ -31,7 +31,10 @@ export function createDeskAssistant({current,request,confirm,launch,undo}){
   async function send(message,proactive=false){
     const c=current();if(!c||busy)return;
     const v=version;const id=retry?.message===message&&retry?.scope===scopeKey?retry.id:crypto.randomUUID();
-    retry={message,scope:scopeKey,id};lock(true);status.textContent=proactive?'Preparing a question from your study material…':'Thinking about your question…';
+    retry={message,scope:scopeKey,id};lock(true);
+    thread.querySelector('[data-pending]')?.remove();
+    if(message){const pending=document.createElement('section');pending.dataset.pending='';pending.innerHTML='<strong>You</strong><p>'+esc(message)+'</p>';thread.append(pending);pending.scrollIntoView({block:'nearest'});}
+    status.textContent=proactive?'Preparing a question from your study material…':'Thinking about your question…';
     try{
       const out=await request(c,'assistant_turn',message,id,proactive);
       if(!alive(v)||key()!==scopeKey)return;
@@ -47,6 +50,8 @@ export function createDeskAssistant({current,request,confirm,launch,undo}){
     const c=current();if(!c)return;
     opener=document.activeElement;scopeKey=key();const v=++version;turns=[];retry=null;input.value='';show();
     panel.querySelector('[data-unit]').textContent=c.label||'Study desk';
+    const suggestions=c.scope.item?['Give me a hint','Try a similar example']:c.scope.unit?['Ask me a question','Practice a weak point']:[];
+    panel.querySelector('[data-prompts]').innerHTML=suggestions.map(t=>'<button type="button" class="button secondary" data-suggest>'+esc(t)+'</button>').join('');
     if(matchMedia('(max-width: 860px)').matches)panel.showModal();else panel.show();
     document.body.classList.add('with-ask');input.focus({preventScroll:true});lock(true);status.textContent='Opening your conversation…';
     try{
@@ -56,12 +61,14 @@ export function createDeskAssistant({current,request,confirm,launch,undo}){
       else if(!turns.length)status.textContent='What would you like to study or organize?';
     }catch(e){if(alive(v)){lock(false);status.textContent=e.message;}}
   }
-  function close(){version++;if(panel.open)panel.close();busy=false;turns=[];retry=null;thread.replaceChildren();input.value='';document.body.classList.remove('with-ask','wide-ask');panel.classList.remove('expanded');panel.querySelector('.ask-expand').setAttribute('aria-pressed','false');panel.querySelector('.ask-expand').setAttribute('aria-label','Expand panel');}
+  function close(){version++;if(panel.open)panel.close();busy=false;turns=[];retry=null;thread.replaceChildren();input.value='';document.body.classList.remove('with-ask','wide-ask');panel.classList.remove('expanded');panel.querySelector('.ask-size').hidden=true;panel.querySelector('.ask-expand').setAttribute('aria-pressed','false');panel.querySelector('.ask-expand').setAttribute('aria-label','Expand panel');}
   panel.addEventListener('close',()=>{document.body.classList.remove('with-ask');if(opener?.isConnected)opener.focus({preventScroll:true});});
   panel.addEventListener('click',async e=>{
     if(e.target.closest('[data-close]')){close();return;}
+    const suggestion=e.target.closest('[data-suggest]');
+    if(suggestion){if(!busy)await send(suggestion.textContent);return;}
     const expand=e.target.closest('.ask-expand');
-    if(expand){const wide=panel.classList.toggle('expanded');document.body.classList.toggle('wide-ask',wide);expand.setAttribute('aria-pressed',String(wide));expand.setAttribute('aria-label',wide?'Narrow panel':'Expand panel');return;}
+    if(expand){const wide=panel.classList.toggle('expanded');document.body.classList.toggle('wide-ask',wide);panel.querySelector('.ask-size').hidden=!wide;document.body.style.setProperty('--ask-wide',panel.querySelector('[type=range]').value+'px');expand.setAttribute('aria-pressed',String(wide));expand.setAttribute('aria-label',wide?'Narrow panel':'Expand panel');return;}
     const button=e.target.closest('[data-apply],[data-undo]');if(!button||busy)return;
     const turn=turns.find(t=>t.id===(button.dataset.apply||button.dataset.undo)),a=turn?.proposal.action,c=current(),v=version;
     if(!c||!a||key()!==scopeKey)return;
@@ -79,6 +86,7 @@ export function createDeskAssistant({current,request,confirm,launch,undo}){
       if(alive(v)){status.textContent=turn.result.undone?'Change undone.':'Saved in your workspace.';show();}
     }catch(err){if(alive(v))status.textContent=err.message;}finally{if(alive(v))lock(false);}
   });
+  panel.querySelector('[type=range]').addEventListener('input',e=>document.body.style.setProperty('--ask-wide',e.target.value+'px'));
   panel.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const message=input.value.trim();if(message)send(message);});
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();panel.querySelector('form').requestSubmit();}});
   return {open,close,update};
