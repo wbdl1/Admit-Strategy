@@ -11,7 +11,7 @@ export function setupContext(goal,classes,exams){
   const assessments=exams.map(e=>({...e,classId:e.class_id,date:e.due_date,status:e.status==='upcoming'?'Upcoming':'',classificationStatus:e.classification_status==='confirmed'?'Confirmed':''}));
   return findSetupContext(goal,{classes,assessments},qatarDay());
 }
-const attach=()=>`<label class="attachment">${icon('clip',17)}<span>Add file</span><input data-setup-file multiple type="file" accept="${materialTypes}" aria-label="Add schoolwork"></label>`;
+const attach=()=>`<label class="attachment">${icon('clip',17)}<span>Add files</span><input data-setup-file multiple type="file" accept="${materialTypes}" aria-label="Add schoolwork"></label>`;
 export function todayView(ctx,flow){
   const {classes,exams,overview,eligible,write,identity}=ctx,now=new Date(),today=qatarDay();
   const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Qatar',hour:'numeric',hourCycle:'h23'}).format(now)),greeting=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';

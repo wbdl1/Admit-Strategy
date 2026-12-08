@@ -133,3 +133,12 @@ body.wide-ask { --ask-width:min(var(--ask-wide,440px),45vw); }
 #ask-panel .ask-size:not([hidden]) { display:flex; align-items:center; gap:12px; margin:8px 24px; font-size:12px; color:var(--muted); }
 #ask-panel .ask-size input { flex:1; min-width:0; }
 @media(max-width:860px){ #ask-panel .ask-size:not([hidden]) { display:none; } }
+
+.smart-import [hidden] { display:none !important; }
+.import-file-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 0; border-bottom:1px solid var(--line); }
+.import-file-row span { min-width:0; }
+.import-file-row strong,.import-file-row small { display:block; overflow-wrap:anywhere; }
+.import-file-row strong { font:500 14px/1.4 var(--sans); }
+.import-file-row small,.material-select-hint { color:var(--muted); font-size:13px; }
+.import-file-row .textlink { flex:none; min-height:40px; }
+.smart-import [data-process] { margin-block:12px; }

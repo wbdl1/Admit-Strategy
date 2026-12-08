@@ -10,7 +10,6 @@ import {classesView,classView,examsView,materialsView} from './desk-views.js';
 import {showEditor} from './desk-editor.js';
 import {renderArt} from '../preview/illustrations.js';
 import {btn,empty,esc,icon} from '../preview/ui.js';
-import {materialTypes} from './material-picker.js';
 import {reviewView} from './desk-review.js';
 import {DeskPractice} from './desk-practice.js';
 import {assessmentSuggestion,calendarOptions,confirmAssessment} from './desk-assessment-setup.js';
@@ -193,6 +192,7 @@ async function importService(active){
     const options={portal,config,uploads,isActive:()=>active.active(),onChange:changed};
     basic=new SourcesWorkspace(options);
     smart=new DeskImport({...options,openBasic:(material,ctx)=>basic.open(material,ctx),onStart:startPractice});
+    smart.unitsForImport=async()=>(await active.rows('study_units')).filter(u=>!u.archived_at);
     return smart;
   })().catch(e=>{
     if(active.active())setupLoad=null;
@@ -213,7 +213,7 @@ async function submitSource(file){
     active.assertOpen();
     const {subject,assessment}=setupContext(flow.goal,ctx.classes||[],ctx.exams||[]);
     const confirmed=ctx.course?null:flow.confirmedExam;
-    await service.launch({classId:ctx.course?.id||confirmed?.class_id||(!ctx.course&&flow.savedPlan?.class_id)||undefined,assessmentId:ctx.exam?.id||confirmed?.id,unitName:ctx.importUnit?.name||(!ctx.course&&flow.savedPlan?.unit)||undefined,suggestedClassId:ctx.course?undefined:subject?.id,suggestedAssessmentId:ctx.course?undefined:assessment?.id},file);
+    await service.launch({askDestination:!ctx.course,classId:ctx.course?.id||confirmed?.class_id||(!ctx.course&&flow.savedPlan?.class_id)||undefined,assessmentId:ctx.exam?.id||confirmed?.id,unitName:ctx.importUnit?.name||(!ctx.course&&flow.savedPlan?.unit)||undefined,suggestedClassId:ctx.course?undefined:subject?.id,suggestedAssessmentId:ctx.course?undefined:assessment?.id},file);
     if(active.active()){active.invalidate('study_materials');accessLoad=null;}
   }finally{active.importOpening=false;}
 }
@@ -323,36 +323,6 @@ function appearance(){
     else{dialog.close();shell(location.hash.startsWith('#assessment')?'assessments':location.hash==='#materials'?'materials':'classes');}
   };
 }
-function addFile(){
-  if(!store.canEdit)return;
-  const active=store,course=context.course;
-  dialog.innerHTML=`<div class="section-line"><h2>Add study material</h2>${btn('close','Close','link')}</div><p class="hint">${course?esc(course.name)+' · ':''}Private file · Up to 20 MB</p><label class="attachment">${icon('clip',18)} Choose a file<input data-upload type="file" accept="${materialTypes}"></label><p role="status"></p><div class="actions" data-recovery></div>`;
-  const status=dialog.querySelector('[role=status]'),input=dialog.querySelector('[data-upload]'),recovery=dialog.querySelector('[data-recovery]');
-  let current;
-  const busy=()=>current&&!['saved','paused','failed','dismissed'].includes(current.state);
-  dialog.querySelector('[data-do=close]').onclick=e=>{e.stopPropagation();if(!busy())dialog.close();};
-  dialog.oncancel=e=>{if(busy())e.preventDefault();};
-  dialog.showModal();
-  input.onchange=async()=>{
-    const file=input.files[0];if(!file)return;input.disabled=true;status.textContent='Preparing file…';
-    try{
-      const {FileUploads}=await import('./files.js');
-      if(!active.active()||!dialog.open||!input.isConnected)return;
-      uploads??=new FileUploads({portal:active.portal,config});
-      current=uploads.add(file,course?.id);
-      const finish=async()=>{
-        if(!active.active())return;
-        if(current.state==='saved'){
-          active.invalidate('study_materials');dialog.close();toast('Material saved ✓');await render();return;
-        }
-        status.textContent=current.error?.message||'Upload interrupted.';recovery.replaceChildren();
-        if(current.error?.retryable!==false){const b=document.createElement('button');b.className='button secondary';b.textContent='Retry upload';b.onclick=async()=>{b.disabled=true;status.textContent='Retrying…';await uploads.retry(current.id);await finish();};recovery.append(b);}
-        else input.disabled=false;
-      };
-      status.textContent='Uploading and checking your file…';await current.done;await finish();
-    }catch(e){if(active.active()){status.textContent=e.message;input.disabled=false;}}
-  };
-}
 document.addEventListener('click',async event=>{
   if(event.target.closest('.skip')){event.preventDefault();main.focus();return;}
   const el=event.target.closest('[data-do]');if(!el||!store)return;
@@ -381,9 +351,8 @@ document.addEventListener('click',async event=>{
     if(d.do==='close')dialog.close();
     if(d.do==='edit')edit(d.table,d.id);
     if(d.do==='upload'){
-      const a=await access(active);if(!active.active())return;
-      if(canUseAI(a)){const s=await importService(active);await s.launch({classId:context.course?.id,assessmentId:context.exam?.id,unitName:context.importUnit?.name});}
-      else addFile();
+      const s=await importService(active);if(!active.active())return;
+      await s.launch({askDestination:!context.course,classId:context.course?.id,assessmentId:context.exam?.id,unitName:context.importUnit?.name});
     }
     if(d.do==='paste-notes'){flow.notes=flow.goal;flow.ask='What notes should we prepare?';await render();document.querySelector('#desk-notes')?.focus();}
     if(d.do==='describe'){
@@ -534,3 +503,11 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 window.addEventListener('pagehide',()=>practice?.lesson.leave());
 window.addEventListener('hashchange',()=>{assistant.close();practice?.lesson.leave();closeDialog();render();});
 window.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('drawer-open');});
+
+// Today accepts the same File objects as the native picker, including a mixed selection.
+const dropComposer=e=>e.target.closest?.('.assistant-hero')?.querySelector('[data-setup-file]');
+document.addEventListener('dragover',e=>{if(dropComposer(e)&&e.dataTransfer?.types.includes('Files'))e.preventDefault();});
+document.addEventListener('drop',e=>{
+  if(!dropComposer(e)||!e.dataTransfer?.files.length)return;
+  e.preventDefault();submitSource([...e.dataTransfer.files]).catch(err=>toast(err.message));
+});
