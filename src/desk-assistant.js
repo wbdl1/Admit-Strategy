@@ -27,9 +27,15 @@ export function createDeskAssistant({current,request,confirm,launch,undo}){
     }).join('');
     const scroll=panel.querySelector('.ask-scroll');scroll.scrollTop=scroll.scrollHeight;
   }
-  function update(){if(panel.open&&key()!==scopeKey)close();}
+  function switching(){
+    if(!panel.open)return;
+    version++;scopeKey='';turns=[];retry=null;thread.replaceChildren();input.value='';lock(true);
+    panel.querySelector('[data-prompts]').replaceChildren();panel.querySelector('[data-unit]').textContent='';
+    status.textContent='Opening your study context…';
+  }
+  function update(){if(panel.open&&key()!==scopeKey)void load(false);}
   async function send(message,proactive=false){
-    const c=current();if(!c||busy)return;
+    const c=current();if(!c||busy||key()!==scopeKey)return;
     const v=version;const id=retry?.message===message&&retry?.scope===scopeKey?retry.id:crypto.randomUUID();
     retry={message,scope:scopeKey,id};lock(true);
     thread.querySelector('[data-pending]')?.remove();
@@ -47,17 +53,22 @@ export function createDeskAssistant({current,request,confirm,launch,undo}){
   }
   async function open(){
     if(panel.open){close();return;}
-    const c=current();if(!c)return;
-    opener=document.activeElement;scopeKey=key();const v=++version;turns=[];retry=null;input.value='';show();
+    if(!current())return;
+    opener=document.activeElement;
+    if(matchMedia('(max-width: 860px)').matches)panel.showModal();else panel.show();
+    document.body.classList.add('with-ask');input.focus({preventScroll:true});await load(true);
+  }
+  async function load(proactive){
+    const c=current();if(!c){close();return;}
+    scopeKey=key();const v=++version;turns=[];retry=null;input.value='';show();
     panel.querySelector('[data-unit]').textContent=c.label||'Study desk';
     const suggestions=c.scope.item?['Give me a hint','Try a similar example']:c.scope.unit?['Ask me a question','Practice a weak point']:[];
     panel.querySelector('[data-prompts]').innerHTML=suggestions.map(t=>'<button type="button" class="button secondary" data-suggest>'+esc(t)+'</button>').join('');
-    if(matchMedia('(max-width: 860px)').matches)panel.showModal();else panel.show();
-    document.body.classList.add('with-ask');input.focus({preventScroll:true});lock(true);status.textContent='Opening your conversation…';
+    lock(true);status.textContent='Opening your conversation…';
     try{
       const out=await request(c,'assistant_history','',crypto.randomUUID(),false);if(!alive(v)||key()!==scopeKey)return;
       turns=out.history||[];show();status.textContent='';lock(false);
-      if(!turns.length&&(c.scope.unit||c.scope.item))await send('',true);
+      if(proactive&&!turns.length&&(c.scope.unit||c.scope.item))await send('',true);
       else if(!turns.length)status.textContent='What would you like to study or organize?';
     }catch(e){if(alive(v)){lock(false);status.textContent=e.message;}}
   }
@@ -76,11 +87,11 @@ export function createDeskAssistant({current,request,confirm,launch,undo}){
       button.dataset.checked='yes';button.textContent='Confirm archive';status.textContent='Archive the term this action added? Its study history will be kept.';return;
     }
     if(a.kind==='navigate'&&localPages.has(a.page)){
-      close();location.hash=a.page+(a.page==='class'?'/'+a.class_id+(a.unit_id?'/'+a.unit_id:''):a.page==='assessment'?'/'+a.assessment_id:'');return;
+      location.hash=a.page+(a.page==='class'?'/'+a.class_id+(a.unit_id?'/'+a.unit_id:''):a.page==='assessment'?'/'+a.assessment_id:'');return;
     }
     try{
       lock(true);status.textContent='Applying your choice…';
-      if(a.kind==='study'&&studyMethods.has(a.method)){await launch(c,a);if(alive(v))close();return;}
+      if(a.kind==='study'&&studyMethods.has(a.method)){await launch(c,a);return;}
       if(!academic.has(a.kind))throw Error('This action is unavailable.');
       turn.result=await (button.dataset.undo?undo:confirm)(c,turn.id);
       if(alive(v)){status.textContent=turn.result.undone?'Change undone.':'Saved in your workspace.';show();}
@@ -89,5 +100,5 @@ export function createDeskAssistant({current,request,confirm,launch,undo}){
   panel.querySelector('[type=range]').addEventListener('input',e=>document.body.style.setProperty('--ask-wide',e.target.value+'px'));
   panel.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const message=input.value.trim();if(message)send(message);});
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();panel.querySelector('form').requestSubmit();}});
-  return {open,close,update};
+  return {open,close,update,switching};
 }

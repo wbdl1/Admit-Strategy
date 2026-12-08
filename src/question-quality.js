@@ -1,7 +1,7 @@
 // Shared with the Desk so the import review and study screen use the same rules.
 const referent=/\b(?:(?:this|that|these|those|the (?:following|above|accompanying|given)|shown)\s+(?:set of )?(?:data(?:set)?|results?|numbers?|values?|measurements?|passage|text|experiment|scenario|case|sentence|statement|example|equation|expression|system|problem|choices?|options?|figure|chart|graph|diagram|map|table|image|model|picture|illustration)|(?:graph|diagram|table|figure|picture|image|map|passage|text|data|results|sentence|choices|options)\s+(?:above|below|shown|provided|pictured|given|on the (?:left|right))|(?:according to|using|based on|from|shown (?:on|in)|refer to|look at|consult|study)\s+the\s+(?:data(?:set)?|table|graph|map|diagram|picture|figure|passage|results|model)|(?:in|on)\s+(?:the|this)\s+(?:picture|map|figure|graph|diagram|image)|the (?:diagram|image|figure|picture|chart|passage|graph|dataset|data)\b|(?:label|point|region) [A-Z0-9] (?:in|on|represent|show)|(?:según|segun) (?:el gráfico|la tabla|el mapa|el texto)|which of the following|(?:the|this)\s+(?:underlined|highlighted|shaded|labelled|labeled)\s+(?:area|point|region|word|part)|(?:figure|table|diagram)\s+\d+)\b/i;
 const numberList=/[-+]?\d+(?:\.\d+)?(?:\s*[,;]\s*[-+]?\d+(?:\.\d+)?){2,}/;
-export function missingContext(question){
+export function missingContext(question,answer=''){
   const text=String(question||'').trim();
   if(!text)return true;
   if(/^what (?:can|could|does|did|would) (?:a|one|the) (?:single |brief |first )?(?:visit|observation|result|experiment|measurement|study) (?:not )?(?:show|prove|establish|demonstrate|tell us|suggest|indicate)[?.!]*$/i.test(text))return true;
@@ -13,10 +13,10 @@ export function missingContext(question){
   }
   if(/\b(?:find|solve for|determine|what is)\s+(?:the value of\s+)?[xy]\s*[?.!:]?$/i.test(text)&&!/[=<>]/.test(text))return true;
   if(/^(?:what|why|how) (?:is|does|did|would|was) (?:this|that|it)\b/i.test(text))return true;
-  // A value measured at a field site is unknowable without its observations.
-  if(!/\d/.test(text)&&/\b(?:what|which) (?:was|were)\b/i.test(text)&&
-    /\b(?:speed|velocity|reading|measurement|temperature|depth|height|volume|discharge)\b/i.test(text)&&
-    /\b(?:measured|recorded|observed|at the same|inner.bank|outer.bank|sampling site|trial)\b/i.test(text))return true;
+  const observations=/\b(?:measur(?:e|ed|ements?)|record(?:ed|ings?)?|observ(?:e|ed|ations?)|at the same|(?:inner|outer)[ -]bank|sampling site|trial)\b/i;
+  const quantities=/\b(?:speed|velocity|readings?|measurements?|temperature|depth|height|volume|discharge)\b/i;
+  if(!/\d/.test(text)&&observations.test(text)&&quantities.test(text)&&
+     (/\b(?:what|which) (?:was|were)\b/i.test(text)||/^\s*[-+−]?\d/.test(answer)))return true;
   if(!referent.test(text))return false;
   // Only allow a textual data reference when the stem supplies the values itself.
   return !numberList.test(text)||!/\b(?:data(?:set)?|numbers?|values?|measurements?)\b/i.test(text)||/graph|figure|diagram|map|passage|image|table|following (?:options|choices)|which of the following/i.test(text);

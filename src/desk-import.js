@@ -9,10 +9,11 @@ import {validateSelection} from './files.js';
 import {appendFiles,destinations,sharedQuestions} from './import-batch.js';
 import {esc} from '../preview/ui.js';
 
+const boardPhoto=file=>/\.jpe?g$/i.test(file?.name||'')&&file.size>0&&file.size<=4*1024*1024;
 const action=(id,label,primary=false)=>'<button type="button" class="btn'+(primary?'':' secondary')+'" data-smart="'+id+'">'+esc(label)+'</button>';
 export class DeskImport extends SmartImport{
   welcome(){
-    this.selection=[];this.selectionVersion=(this.selectionVersion||0)+1;this.selecting=true;
+    this.clearPhotoUrls();this.selection=[];this.selectionVersion=(this.selectionVersion||0)+1;this.selecting=true;
     this.canPrepare=canUseAI(this.access);
     const classes=this.portal.data.classes.filter(c=>!c.archivedAt);
     const destination=this.context?.askDestination||!this.context?.classId;
@@ -47,11 +48,25 @@ export class DeskImport extends SmartImport{
     this.adding=(this.adding||Promise.resolve()).catch(()=>{}).then(select);
     await this.adding;
   }
+  clearPhotoUrls(){for(const url of this.photoUrls||[])URL.revokeObjectURL(url);this.photoUrls=[];}
+  dispose(){this.clearPhotoUrls();super.dispose();}
   showSelection(){
+    this.clearPhotoUrls();
     const has=this.selection.length>0;
+    const boards=this.canPrepare&&!this.access?.review_each_upload&&this.selection.some(boardPhoto);
+    const process=this.dialog.querySelector('[data-process]');
+    if(this.canPrepare)this.dialog.querySelector('.material-privacy').textContent=boards?'Board reading is for de-identified classroom writing only.':'Choose de-identified schoolwork. OpenAI receives the prepared text.';
+    process.innerHTML=boards?'<p>OpenAI will receive each file marked Board photo. Choose only board writing, with no people, names or reflections.</p>'+action('process-boards','Read board & prepare',true)+action('process','Use text only'):action('process',this.canPrepare?'Prepare study material':'Save private files',true);
     this.dialog.querySelector('[data-selection]').innerHTML=this.selection.map((file,i)=>{
       let state='Selected';try{validateSelection(file);}catch(e){state=e.message;}
-      return '<div class="import-file-row"><span><strong>'+esc(file.name)+'</strong><small>'+esc(state)+'</small></span><button type="button" class="textlink" data-smart="remove-'+i+'" aria-label="Remove '+esc(file.name)+'">Remove</button></div>';
+      let preview='';
+      if(this.canPrepare&&/\.jpe?g$/i.test(file.name)){
+        if(boardPhoto(file)){
+          const url=URL.createObjectURL(file);this.photoUrls.push(url);preview='<img width="64" height="48" alt="" class="board-thumb" src="'+esc(url)+'">';
+          state=boards?'Board photo':'Text-only reading';
+        }else state='Text-only reading · board photos can be up to 4 MiB';
+      }
+      return '<div class="import-file-row">'+preview+'<span><strong>'+esc(file.name)+'</strong><small>'+esc(state)+'</small></span><button type="button" class="textlink" data-smart="remove-'+i+'" aria-label="Remove '+esc(file.name)+'">Remove</button></div>';
     }).join('');
     for(const node of this.dialog.querySelectorAll('[data-process],[data-destination]'))node.hidden=!has;
     const newName=this.dialog.querySelector('[data-new-class]');if(newName)newName.hidden=!has||this.dialog.querySelector('[name=destination]').value!=='new';
@@ -62,27 +77,51 @@ export class DeskImport extends SmartImport{
     if(!this.active())return;
     this.panel('<div aria-live="polite">'+this.entries.map(e=>'<div class="import-file-row"><span><strong>'+esc(e.name)+'</strong><small>'+esc(e.state||'Waiting')+'</small></span></div>').join('')+'</div>',title);
   }
+  async savedPhoto(row,context){
+    const info=await this.portal.result(this.portal.client.from('files').select('id,original_name,mime_type,byte_size,storage_path').eq('id',row.file_id).eq('student_id',this.student).eq('state','ready').single());
+    if(!this.active())return;
+    if(info.mime_type!=='image/jpeg'||info.byte_size>4*1024*1024)throw Error('Board reading supports JPEG photos up to 4 MiB. Choose a smaller board-only crop.');
+    const {data,error}=await this.portal.client.storage.from('student-files').download(info.storage_path);
+    if(!this.active())return;if(error||data.size!==info.byte_size)throw Error('Could not open the saved photo. Try again.');
+    const file=new File([data],info.original_name,{type:'image/jpeg'});
+    this.reused??=new WeakMap();this.reused.set(file,{material:row.id,file:info.id});
+    await this.launch(context,file);
+  }
   async readEntry(entry){
     entry.failure=null;entry.issues=[];entry.state='Saving privately';this.progress('Preparing your schoolwork');
     try{
-      if(!entry.job){
-        entry.job=this.uploads.add(entry.original,this.context?.classId||null,null,this.canPrepare);
-        if(this.canPrepare)void this.portal.rpc('smart_import_started',{p_student:this.student,p_file:entry.job.id}).catch(()=>{});
-        await entry.job.done;
-      }else if(!entry.material)await this.uploads.retry(entry.job.id);
-      if(!this.active())return;
-      if(entry.job.state!=='saved')throw entry.job.error||Error('Upload interrupted.');
-      entry.material=entry.job.result.material.id;entry.file=entry.job.result.file.id;
+      if(!entry.material){
+        if(!entry.job){
+          entry.job=this.uploads.add(entry.original,this.context?.classId||null,null,this.canPrepare);
+          if(this.canPrepare)void this.portal.rpc('smart_import_started',{p_student:this.student,p_file:entry.job.id}).catch(()=>{});
+          await entry.job.done;
+        }else await this.uploads.retry(entry.job.id);
+        if(!this.active())return;
+        if(entry.job.state!=='saved')throw entry.job.error||Error('Upload interrupted.');
+        entry.material=entry.job.result.material.id;entry.file=entry.job.result.file.id;
+      }
       if(!this.canPrepare){entry.state='Saved privately';return;}
+      if(this.readBoards&&boardPhoto(entry.original)){
+        entry.state='Reading board writing';this.progress('Preparing your schoolwork');
+        const {data,error}=await this.portal.client.functions.invoke('smart-import',{body:{action:'read_board',file:entry.file,material:entry.material,student:this.student,notice:'board-only-image-2026-12-08',deidentified:true}});
+        if(!this.active())return;
+        if(error){const response=await error.context?.json?.().catch(()=>null);throw Error(response?.error||'The board reading could not finish. Retry this photo.');}
+        const reading=data?.proposal?.board;
+        if(!reading)throw Error('The board reading is incomplete. Retry this photo.');
+        entry.sections=[{locator:'Board photo · AI reading',text:reading.text}];
+        entry.issues=reading.status==='clear'&&reading.text?[]:[reading.status==='partial'?'Some writing was unclear. Check the reading below, or exclude this photo.':data.proposal.summary];
+        entry.state=entry.issues.length?'Needs a closer look':'Board text ready';return;
+      }
       entry.state='Reading on this device';this.progress('Preparing your schoolwork');
       this.controller=new AbortController();
       const coverage=importCoverage(await extractSource(entry.original,this.config,{signal:this.controller.signal,forStudy:true}));
       Object.assign(entry,coverage);entry.state=entry.issues.length?'Needs review':'Ready to prepare';
     }catch(e){entry.failure=e.message||'This file could not be read.';entry.state=entry.failure;}
   }
-  async processSelection(){
+  async processSelection(readBoards=false){
     await this.adding;
     if(!this.selection?.length||!this.active()||!this.selecting)return;
+    if(readBoards&&this.selection.length+this.selection.filter(boardPhoto).length>maxParts)throw Error('Choose fewer board photos in this batch. Each needs a reading and a practice preparation.');
     const destination=this.dialog.querySelector('[name=destination]')?.value;
     const newClass=destination==='new'?this.dialog.querySelector('[name=newClass]').value.trim():'';
     if(destination==='new'&&!newClass)throw Error('Enter a name for the new class.');
@@ -93,9 +132,9 @@ export class DeskImport extends SmartImport{
       this.fixedClass=existing?.name||newClass;
       if(!same)this.fixedAssessment=null;
     }
-    this.selecting=false;
+    this.selecting=false;this.readBoards=readBoards;this.clearPhotoUrls();
     this.inspect=this.dialog.querySelector('[name=inspect]')?.checked;
-    this.entries=this.selection.map(file=>({name:materialTitle(file.name),original:file,sections:[],issues:[],state:'Waiting'}));
+    this.entries=this.selection.map(file=>({name:materialTitle(file.name),original:file,...this.reused?.get(file),sections:[],issues:[],state:'Waiting'}));
     this.parts=[];this.restoredCoverage=null;this.draft=null;this.result=null;
     for(const entry of this.entries){if(!this.active())return;await this.readEntry(entry);}
     if(this.active())await this.afterReading();
@@ -133,7 +172,7 @@ export class DeskImport extends SmartImport{
     if(!this.active())return;
     if(!canUseAI(grant)){this.editor();throw Error('AI preparation needs current permission. Open AI study choices in Account.');}
     const plan=this.entries.filter(e=>!e.failure).flatMap(e=>splitImport(e.sections).map(sections=>({entry:e,sections})));
-    if(!plan.length||plan.length+this.parts.filter(p=>p.entry.failure).length>maxParts){this.editor();throw Error('Choose or edit enough text to fit 1–'+maxParts+' preparation requests.');}
+    if(!plan.length||plan.length+this.parts.filter(p=>p.entry.failure).length+(this.readBoards?this.entries.filter(e=>boardPhoto(e.original)).length:0)>maxParts){this.editor();throw Error('Choose or edit enough text to fit 1–'+maxParts+' preparation requests.');}
     if(plan.some(p=>p.sections.some(s=>personalText(s.text)))){this.editor();throw Error('Remove personal details from the marked material before preparing it.');}
     const {data}=await this.portal.client.auth.getSession();if(!this.active())return;
     if(!data.session){this.editor();throw Error('Sign in again to continue.');}
@@ -170,6 +209,11 @@ export class DeskImport extends SmartImport{
   }
   async resumeBatch(){
     let receipt;try{receipt=JSON.parse(sessionStorage.getItem(this.receiptKey));}catch{}
+    if(this.access?.latest?.proposal?.board&&(!receipt||!receipt.complete)){
+      const [row]=await this.portal.rpc('desk_import_drafts',{p_student:this.student,p_jobs:[this.access.latest.id]});
+      if(!row||!this.active())return;
+      const board=row.proposal.board;this.entries=[{material:row.material,file:row.file,name:materialTitle(row.name),sections:[{locator:'Board photo · AI reading',text:board.text}],issues:board.status==='clear'?[]:[row.proposal.summary]}];this.parts=[];this.selecting=false;this.editor();return;
+    }
     if(!receipt){this.context={};this.fixedClass=this.fixedAssessment=null;this.draft=this.access.latest;if(!this.draft?.proposal)throw Error('No saved draft was found.');await this.review();this.message('Showing the most recent preparation request saved for this account.');return;}
     if(!receipt.complete&&!receipt.ids?.length){this.panel('<p>An earlier preparation stopped before all parts were ready. Re-select the same files to reuse prepared text.</p>'+action('new','Choose files',true),'Preparation incomplete');return;}
     if(!receipt.ids.length){this.welcome();this.message('Select the files to retry preparation.');return;}
@@ -190,7 +234,7 @@ export class DeskImport extends SmartImport{
   }
   async batchReview(){
     const classes=this.portal.data.classes.filter(c=>!c.archivedAt);
-    const classesWithUnits=this.unitsForImport?await this.unitsForImport():[];
+    const classesWithUnits=this.unitsForImport&&!this.context?.unitName?await this.unitsForImport():[];
     if(!this.active())return;
     const destinationsByFile=destinations(this.entries,this.parts,classes,classesWithUnits,this.context||{});
     const summaryParts=[];const chosen=this.entries.map((entry,i)=>{
@@ -200,10 +244,10 @@ export class DeskImport extends SmartImport{
       const exams=upcomingTests(this.portal.data.assessments||[],classes.find(c=>c.name===subject)?.id,new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Qatar'}));
       if(this.fixedAssessment&&!exams.some(a=>a.id===this.fixedAssessment.id))exams.unshift(this.fixedAssessment);
       const exam=this.fixedAssessment?.id||this.context?.suggestedAssessmentId||suggestedAssessment(exams,unit,first?.summary||'');
-      const items=parts.flatMap(p=>(p.result?[]:p.proposal.items).map((item,j)=>'<fieldset data-job="'+esc(p.id)+'" data-index="'+j+'"><label><input type="checkbox" name="include" '+(missingContext(item.term)?'':'checked')+'> '+esc(item.target)+'</label>'+field(item,'term')+field(item,'answer')+'<blockquote>'+esc(item.evidence)+'</blockquote></fieldset>'));
-      for(const p of parts.filter(p=>!p.result))summaryParts.push({subject,unit,items:p.proposal.items.filter(i=>!missingContext(i.term)).map(item=>({...item,original:item}))});
+      const items=parts.flatMap(p=>(p.result?[]:p.proposal.items).map((item,j)=>'<fieldset data-job="'+esc(p.id)+'" data-index="'+j+'"><label><input type="checkbox" name="include" '+(missingContext(item.term,item.answer)?'':'checked')+'> '+esc(item.target)+'</label>'+field(item,'term')+field(item,'answer')+'<blockquote>'+esc(item.evidence)+'</blockquote></fieldset>'));
+      for(const p of parts.filter(p=>!p.result))summaryParts.push({subject,unit,items:p.proposal.items.filter(i=>!missingContext(i.term,i.answer)).map(item=>({...item,original:item}))});
       const warnings=[...new Set([...entry.issues,...parts.flatMap(p=>p.proposal.warnings)])];
-      if(parts.some(p=>p.proposal.items.some(item=>missingContext(item.term))))warnings.push('Questions with missing context have been left unchecked. Edit them to include the material needed to answer.');
+      if(parts.some(p=>p.proposal.items.some(item=>missingContext(item.term,item.answer))))warnings.push('Questions with missing context have been left unchecked. Edit them to include the material needed to answer.');
       if(parts.some(p=>p.proposal.subject!==first?.subject||p.proposal.unit!==first?.unit))warnings.push('Different sections suggested different topics. Check the destination before confirming.');
       const restored=this.restoredCoverage?.find(c=>c.material===entry.material);
       const total=restored?.total??entry.sections.length,missing=restored?.missing??entry.sections.filter(s=>!s.text.trim()).length;
@@ -228,7 +272,7 @@ export class DeskImport extends SmartImport{
       for(const row of block.querySelectorAll('[data-job]')){
         if(!row.querySelector('[name=include]').checked)continue;
         const key=row.dataset.job,item={index:Number(row.dataset.index),term:row.querySelector('[name=term]').value.trim(),answer:row.querySelector('[name=answer]').value.trim()};
-        if(missingContext(item.term))throw Error('Include the missing information in the question, or leave it out of the set.');
+        if(missingContext(item.term,item.answer))throw Error('Include the missing information in the question, or leave it out of the set.');
         if(!item.term||!item.answer)throw Error('Complete each selected question and answer.');
         if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);
       }
@@ -260,13 +304,13 @@ export class DeskImport extends SmartImport{
     if(id.startsWith('remove-')&&this.selecting&&!this.busy){
       await this.adding;this.selection.splice(Number(id.slice(7)),1);this.showSelection();return;
     }
-    if(!id.startsWith('retry-file-')&&!['process','edit-text','send-checked','approve-batch','retry-parts','resume'].includes(id))return super.act(id);
+    if(!id.startsWith('retry-file-')&&!['process','process-boards','edit-text','send-checked','approve-batch','retry-parts','resume'].includes(id))return super.act(id);
     if(this.busy||!this.active())return;
-    if(id==='process')await this.adding;
+    if(id==='process'||id==='process-boards')await this.adding;
     if(this.busy||!this.active())return;
     this.busy=true;
     try{
-      if(id==='process')await this.processSelection();
+      if(id==='process'||id==='process-boards')await this.processSelection(id==='process-boards');
       if(id.startsWith('retry-file-')){
         const entry=this.entries[Number(id.slice(11))];
         if(entry?.prepareFailed){entry.failure=null;entry.prepareFailed=false;await this.generate();}

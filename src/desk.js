@@ -285,7 +285,7 @@ async function render(){
       }
     }else if(view==='weak'||view==='boxes'){
       ctx.cards=await active.rows('review_cards');content=reviewView(view,ctx.cards,classes,id,ctx.write);
-    }else if(section==='materials'){ctx.materials=await active.rows('study_materials');content=materialsView(ctx);}
+    }else if(section==='materials'){const [materials,a]=await Promise.all([active.rows('study_materials'),access(active)]);Object.assign(ctx,{materials,eligible:canUseAI(a)&&!a.review_each_upload});content=materialsView(ctx);}
     else if(section==='assessments')content=examsView(ctx);
     else{ctx.units=await active.rows('study_units');content=classesView(ctx);}
     if(version!==renderVersion||!active.active())return;
@@ -296,7 +296,7 @@ async function render(){
     document.title=(view==='practice'?'Study':ctx.exam?.name||ctx.course?.name||routes.find(r=>r[0]===section)[1])+' · Admit Strategy';
   }catch(e){
     if(version!==renderVersion||!active.active())return;
-    context={};main.innerHTML=empty('Couldn’t open this page',e.message,btn('retry','Try again','primary','flip'));
+    context={};assistant.close();main.innerHTML=empty('Couldn’t open this page',e.message,btn('retry','Try again','primary','flip'));
   }
 }
 function edit(table,id){
@@ -420,6 +420,12 @@ document.addEventListener('click',async event=>{
       if(g)await startPractice({classId:g.class_id,unitId:g.unit_id,assessmentId:g.assessment_id,method:g.weak_count?'learn':g.assessment_id?'quiz_choice':'flashcard'});
     }
     if(d.do.startsWith('practice-')){await practice.action(d.do,d);overviewLoad=null;}
+    if(d.do==='saved-board'){
+      const row=context.materials?.find(m=>m.id===d.id),ctx=context;if(!row||!ctx.eligible)return;
+      el.disabled=true;
+      try{const s=await importService(active);if(active.active()&&ctx===context)await s.savedPhoto(row,{classId:row.class_id||ctx.course?.id,assessmentId:ctx.exam?.id,unitName:ctx.importUnit?.name});}
+      finally{if(el.isConnected)el.disabled=false;}
+    }
     if(d.do==='material'){
       const row=context.materials?.find(m=>m.id===d.id);if(!row)return;el.disabled=true;
       const url=await active.fileUrl(row);if(!active.active()||!el.isConnected)return;
@@ -501,7 +507,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&practice?.lesson.focused){practice.lesson.focused=false;document.body.classList.remove('desk-classroom-full');renderPractice();}});
 window.addEventListener('pagehide',()=>practice?.lesson.leave());
-window.addEventListener('hashchange',()=>{assistant.close();practice?.lesson.leave();closeDialog();render();});
+window.addEventListener('hashchange',()=>{assistant.switching();practice?.lesson.leave();closeDialog();render();});
 window.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('drawer-open');});
 
 // Today accepts the same File objects as the native picker, including a mixed selection.

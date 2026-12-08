@@ -142,3 +142,5 @@ body.wide-ask { --ask-width:min(var(--ask-wide,440px),45vw); }
 .import-file-row small,.material-select-hint { color:var(--muted); font-size:13px; }
 .import-file-row .textlink { flex:none; min-height:40px; }
 .smart-import [data-process] { margin-block:12px; }
+.import-file-row .board-thumb { object-fit:contain; background:var(--soft); border-radius:6px; }
+.import-file-row .board-thumb + span { flex:1; }

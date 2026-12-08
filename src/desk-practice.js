@@ -87,7 +87,7 @@ export class DeskPractice{
     }else if(!item||session.status!=='active'){
       const summary=latestConceptOutcomes(st.items);
       inner=`<section class="finish-panel"><div class="finish-icon">${icon('check',32)}</div><p class="eyebrow">Session complete</p><h2>${session.method==='feynman'?'Teaching summary':session.method==='blurting'?'Recall complete':'Practice complete'}.</h2><div class="summary-nums"><div><b>${summary.concepts}</b>Reviewed</div><div><b>${summary.knew}</b>Recalled</div><div><b>${summary.missed+summary.partly}</b>To revisit</div></div>${back}</section>`;
-    }else if(item.presentation!=='label'&&missingContext(card.prompt||card.term)){
+    }else if(item.presentation!=='label'&&missingContext(card.prompt||card.term,card.answer)){
       inner='<section class="question-panel"><h2>This question needs more information.</h2><p>You can skip it without affecting your review schedule.</p>'+btn('practice-context','Continue practice','primary','arrow')+'</section>';
     }else if(session.method==='diagram'){
       const markers=st.items.map(i=>`<span class="desk-marker ${i.id===item.id?'current':''}" style="left:${Number(i.label_x)}%;top:${Number(i.label_y)}%">${Number(i.position)}</span>`).join('');
@@ -124,7 +124,7 @@ export class DeskPractice{
     if(action==='practice-flip'){this.flipped=!this.flipped;this.draw();return;}
     if(action==='practice-choice'){this.choice=Number(d.index);this.draw();return;}
     if(action!=='practice-check'&&action!=='practice-rate')return;
-    if(item.presentation!=='label'&&missingContext(card.prompt||card.term)){this.problem='This question needs more information. Reopen practice to continue without a grade.';this.draw();return;}
+    if(item.presentation!=='label'&&missingContext(card.prompt||card.term,card.answer)){this.problem='This question needs more information. Reopen practice to continue without a grade.';this.draw();return;}
     const flash=item.presentation==='flashcard';
     const choices=item.presentation==='choice'?answerChoices(card,this.session.cards,item.id):[];
     const response=flash?null:choices.length?choices[this.choice]:this.drafts.get('response-'+item.id)?.response?.trim();
