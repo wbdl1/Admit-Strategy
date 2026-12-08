@@ -2162,3 +2162,8 @@ body.focused .top-actions .ask-launch { display:none; }
 .unit-invitation small { margin-bottom:4px; color:var(--accent-ink); font:600 12px var(--sans); }
 .unit-invitation strong { font:500 16px/1.45 var(--sans); }
 .unit-invitation .ask-emblem { flex:none; }
+.tutor-courses { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px; }
+.tutor-courses a { padding:8px 14px; border-radius:20px; color:var(--muted); font-size:14px; }
+.tutor-courses a[aria-current] { color:var(--ink); background:var(--soft); }
+.tutor-wrap .question-foot span { display:inline-flex; gap:8px; align-items:center; }
+.tutor-return { max-width:760px; margin:0 auto 12px; }
