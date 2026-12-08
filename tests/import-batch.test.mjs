@@ -26,3 +26,10 @@ test('overlapping source records converge without conflating answers, destinatio
   ];
   assert.equal(sharedQuestions(both),3);assert.equal(both[1].items[0].term,'Find x?');assert.equal(both[1].items[0].index,3);
 });
+
+test('live mixed river batch joins its parent unit and preserves the Spanish destination',()=>{
+  const entries=[{},{},{}];
+  const parts=entries.map((entry,i)=>({entry,proposal:{subject:i<2?'Geography':'Spanish',unit:['River landscapes: meanders','River landscapes','En el café'][i],items:[{target:'Unique target '+i}]}}));
+  const result=destinations(entries,parts,[],[],{});
+  assert.equal(result[0].unit,result[1].unit);assert.equal(result[2].unit,'En el café');
+});

@@ -13,6 +13,10 @@ export function missingContext(question){
   }
   if(/\b(?:find|solve for|determine|what is)\s+(?:the value of\s+)?[xy]\s*[?.!:]?$/i.test(text)&&!/[=<>]/.test(text))return true;
   if(/^(?:what|why|how) (?:is|does|did|would|was) (?:this|that|it)\b/i.test(text))return true;
+  // A value measured at a field site is unknowable without its observations.
+  if(!/\d/.test(text)&&/\b(?:what|which) (?:was|were)\b/i.test(text)&&
+    /\b(?:speed|velocity|reading|measurement|temperature|depth|height|volume|discharge)\b/i.test(text)&&
+    /\b(?:measured|recorded|observed|at the same|inner.bank|outer.bank|sampling site|trial)\b/i.test(text))return true;
   if(!referent.test(text))return false;
   // Only allow a textual data reference when the stem supplies the values itself.
   return !numberList.test(text)||!/\b(?:data(?:set)?|numbers?|values?|measurements?)\b/i.test(text)||/graph|figure|diagram|map|passage|image|table|following (?:options|choices)|which of the following/i.test(text);
@@ -131,6 +135,13 @@ export function sourceMath(sections){
   for(const [section,s] of sections.entries()){
     const visual=visualSource(s.text);
     if(visual)add(visual.term,section,s.text,visual.target);
+    // Paired readings in prose can supply a comparison even without a chart.
+    const paired=/\b(?:the )?([\p{L}]+(?:[ -][\p{L}]+){0,2}) reading was (\d+(?:\.\d+)?) (m\/s|cm|mm|kg|°C|mL),? and (?:the )?([\p{L}]+(?:[ -][\p{L}]+){0,2}) reading was (\d+(?:\.\d+)?) (m\/s|cm|mm|kg|°C|mL)(?=[.,;\s]|$)/giu;
+    for(const match of s.text.matchAll(paired)){
+      const [,left,a,unit,right,b,other]=match;
+      if(unit!==other||left.toLowerCase()===right.toLowerCase())continue;
+      add('Bar chart: Location | Reading ('+unit+') — '+left+'='+a+'; '+right+'='+b+'. Which label has the highest reading?',section,match[0],'Compare two field measurements');
+    }
     const lines=s.text.split(/\r?\n/);
     for(const [i,raw] of lines.entries()){
       const line=raw.trim(),l=linear(line.replace(/^(?:\d{1,2}[.)]\s+|(?:solve(?: for x)?|equation):\s*)/i,'').replace(/[.?]$/,''));
